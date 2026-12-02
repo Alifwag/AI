@@ -1,323 +1,1569 @@
-AI LOKAL + BOT WHATSAPP (1 proses, untuk Pterodactyl)
+◈ AI LOCAL + WHATSAPP BOT
 
-1. Upload semua file ke server (index.js, package.json, config.json).
-2. Edit config.json -> isi "botNumber" (contoh 628123456789).
-3. Egg: Node.js (pilih Node 20 atau 22, image Debian/Ubuntu, BUKAN Alpine).
-   Startup: JS_FILE = index.js  (egg Node biasanya jalankan npm install otomatis).
-   Kalau tidak, pakai startup command: npm install && node index.js
-4. Start server. Lihat console:
-   - pertama kali model diunduh otomatis (0.4 GB untuk 0.5b, 1.1 GB untuk 1.5b)
-   - muncul "KODE PAIRING: XXXX-XXXX" -> masukkan di WhatsApp > Perangkat tertaut
-5. Chat ke nomor bot. Perintah: .ai <tanya>, .reset, .menu (chat pribadi: langsung kirim pesan).
+<p align="center">
+  **An Intelligent WhatsApp Assistant Powered by Local AI**"NODE.JS" · "BAILEYS" · "LOCAL LLM" · "WHISPER" · "PTERODACTYL"
 
-Catatan:
-- CPU 90% = kurang dari 1 core, jadi threads dibuat 1 dan balasan butuh ~10-60 detik.
-- Mau lebih pintar: ubah "model" jadi "1.5b" (lebih lambat, RAM ~1,6 GB).
-- Kalau server sering mati/OOM: pakai "0.5b" dan turunkan "contextSize" ke 768.
+</p><p align="center">
+  <img src="https://img.shields.io/badge/Platform-Pterodactyl-blue?style=flat-square" />
+  <img src="https://img.shields.io/badge/Runtime-Node.js-green?style=flat-square" />
+  <img src="https://img.shields.io/badge/AI-Local%20First-purple?style=flat-square" />
+  <img src="https://img.shields.io/badge/WhatsApp-Baileys-25D366?style=flat-square" />
+</p>«Satu proses. Satu server. Banyak kemampuan.
 
-CATATAN ERROR npm:
-- "EALLOWGIT ... git have been disabled": npm di Node 24 memblokir paket dari git. Sudah diatasi dengan file .npmrc (allow-git=all). Pastikan file .npmrc ikut ter-upload.
-- "EINVALIDTAGNAME ... &&": kolom "Additional Node Packages" di Startup terisi "&&". Kosongkan kolom itu.
+Asisten WhatsApp dengan dukungan AI lokal, pemrosesan media, suara, dokumen, coding sandbox, penyimpanan pengetahuan, manajemen pengguna, hingga integrasi GitHub. Dirancang untuk berjalan langsung di server Pterodactyl tanpa harus bergantung pada layanan AI berbayar.»
 
-PERINTAH: ketik .menu di WhatsApp untuk daftar lengkap.
-Ada: AI (.ai .code .cari .persona), alat tulis (.terjemah .ringkas .perbaiki .jelaskan .pantun .puisi .caption .ide .email),
-gambar (.img .qr .ssweb), info (.cuaca .gempa .sholat .kurs .kripto .jam), alat (.hitung .pendekin .base64 .password .acak .pilih .dadu .koin),
-catatan & pengingat (.catat .catatan .hapuscatatan .ingatkan .pengingat .batalingat), .status, .ping.
-Alat tulis bisa dipakai dengan membalas (reply) pesan.
+---
 
-config.json tambahan:
-- ownerNumber : nomor kamu (628xxx) untuk perintah .ban / .unban (jika gagal di grup, pakai chat pribadi)
-- cooldownSec : jeda antar perintah per orang (default 3 detik)
-- autoSearch  : pertanyaan "siapa/apa itu/..." otomatis dicarikan info di Wikipedia dulu
-Data catatan/pengingat/ban tersimpan di folder data/ (jangan dihapus kalau mau tetap ada).
-Model hanya satu yang aktif sekaligus (RAM 2 GB). Ganti "model" di config.json lalu restart.
-Layanan luar (tanpa key, bisa sewaktu-waktu lambat/mati): pollinations.ai, wttr.in, wikipedia, BMKG, aladhan, er-api, coingecko, qrserver, thum.io, is.gd.
+◇ DAFTAR ISI
 
-FITUR SUARA (butuh ffmpeg):
-- ffmpeg dipasang otomatis lewat paket @ffmpeg-installer/ffmpeg (optional). Kalau gagal terpasang, fitur suara mati tapi bot tetap jalan.
-- .vn <teks>                 teks jadi voice note
-- .vai <pertanyaan>          AI menjawab (teks + voice note)
-- .efek <nama> <teks>        voice note dengan efek (robot, cowok, cewek, anak, raksasa, alien, gema, hantu, radio, cepat, lambat)
-- .ubahsuara <efek>          balas (reply) sebuah voice note -> suaranya diubah (voice changer)
-- .suara on/off              jawaban AI otomatis juga jadi voice note; .suara efek <nama>; .suara bahasa <id/en/ja/...>
-- Suara AI memakai Google Translate TTS (tanpa key, tidak resmi): suaranya standar, bukan suara kloning, dan bisa sewaktu-waktu berubah/diblokir.
-- Telepon WhatsApp tidak bisa dijawab oleh bot (Baileys tidak mendukung audio panggilan). Panggilan masuk ditolak otomatis + balasan teks (matikan dengan "rejectCalls": false).
-- Bot belum bisa MENDENGAR voice note (speech-to-text) karena terlalu berat untuk RAM 2 GB / CPU 90%.
+- "Tentang Project" (#-tentang-project)
+- "Fitur Utama" (#-fitur-utama)
+- "Instalasi Pterodactyl" (#-instalasi-pterodactyl)
+- "Konfigurasi" (#-konfigurasi)
+- "Perintah WhatsApp" (#-perintah-whatsapp)
+- "Fitur AI Cloud" (#-ai-cloud-opsional)
+- "Mode Mandiri" (#-mode-mandiri-local-ai)
+- "Pemrosesan Media" (#-media-pintar)
+- "Studio Dokumen dan Gambar" (#-studio-dokumen--gambar)
+- "Sandbox Coding" (#-sandbox-coding)
+- "Pemahaman Dokumen dan Pengetahuan" (#-pemahaman-dokumen--memori)
+- "Sistem Pengguna dan Kuota" (#-sistem-pengguna--kuota)
+- "Privasi dan Keamanan" (#-privasi--keamanan)
+- "Integrasi GitHub" (#-integrasi-github)
+- "Sistem Suara" (#-sistem-suara)
+- "Kontrol Owner" (#-kontrol-owner)
+- "Pemecahan Masalah" (#-pemecahan-masalah)
+- "Keterbatasan Sistem" (#-keterbatasan-sistem)
 
-AI CLOUD GRATIS (opsional, jauh lebih pintar dari model lokal)
-Urutan: Gemini -> Groq -> OpenRouter -> model lokal (cadangan). Kalau satu kena batas (429), otomatis pindah ke berikutnya.
-1. Gemini  : https://aistudio.google.com/apikey  -> isi "geminiKey". Gratis tanpa kartu. Bisa cari info terbaru (Google Search), baca gambar (.lihat), dan suara AI.
-             CATATAN: di paket gratis, Google boleh memakai data percakapan untuk meningkatkan produknya. Jangan kirim data rahasia.
-2. Groq    : https://console.groq.com/keys     -> isi "groqKey". Gratis. Dipakai untuk cadangan chat DAN mendengar voice note (Whisper).
-3. OpenRouter (opsional): https://openrouter.ai/keys -> isi "openrouterKey" + "openrouterModel" (pilih model yang berakhiran :free).
-Key juga bisa lewat variabel: GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY. Jangan bagikan key ke siapa pun.
-Nama model bisa berubah dari waktu ke waktu; kalau error 404 di console, ganti "geminiModel" / "groqModel" ke model yang tersedia.
-Hemat RAM: set "model": "off" untuk mematikan model lokal (tapi tidak ada cadangan kalau semua API gagal).
+---
 
-Fitur yang aktif dengan key:
-- .ai / .code / .cari / alat tulis memakai AI cloud (ingatan percakapan, info terbaru via Google Search)
-- .lihat   kirim gambar dengan caption .lihat <tanya> (atau balas gambar) -> AI membaca gambar
-- .dengar  balas voice note -> jadi teks
-- Chat pribadi: kirim voice note -> bot mendengar lalu menjawab teks + voice note (seperti ngobrol suara)
-- .gantisuara <Kore/Puck/Charon/Fenrir/Aoede/Zephyr/Leda/Orus>  suara AI lebih natural (Gemini TTS); efek .efek/.suara tetap bisa dipakai
+◇ TENTANG PROJECT
 
-OTAK PINTAR (butuh minimal satu API key gratis)
-- Agen alat: di .ai / chat pribadi, AI memutuskan sendiri memakai alat (cuaca, kurs, kripto, gempa, hitung, waktu, berita, buat gambar, catat, ingatkan, ingat).
-  Contoh: "besok hujan nggak di Bandung?", "ingatkan aku 30 menit lagi cek oven", "bikinin gambar kucing pakai topi". Matikan dengan "agent": false.
-  Tiap pemakaian alat = 1 permintaan API tambahan (maks 3 langkah), jadi kuota gratis terpakai lebih cepat.
-- Ingatan jangka panjang: .ingat <fakta>, .ingatan, .lupa <no|semua>. Disimpan di data/db.json dan ikut dipakai AI saat menjawab. Tersimpan hanya yang kamu minta.
-- .pikir <soal>  penalaran bertahap untuk soal sulit
-- .rangkum       ringkas obrolan grup (hanya pesan yang dicatat sejak bot menyala, disimpan di memori, hilang saat restart)
-- .baca          kirim/balas PDF atau .txt dengan caption .baca <pertanyaan>
+AI Local + WhatsApp Bot adalah asisten berbasis WhatsApp yang menggabungkan berbagai kemampuan dalam satu aplikasi Node.js.
 
-MEDIA PINTAR (butuh Gemini API key; suara juga bisa lewat Groq)
-Di CHAT PRIBADI cukup kirim, bot otomatis membaca:
-- Foto / stiker : dijelaskan isinya (juga membaca teks di gambar). Setelah itu tinggal bilang: "jadikan hitam putih", "blur 10", "putar 90", "potong persegi", "bikin stiker" -> bot mengeditnya.
-- Video         : dijelaskan isinya (maks ±14 MB). Bisa diedit: hitam putih, blur, cepat, lambat, bisu, dll. (maks 30 detik; CPU 90% jadi agak lama)
-- Voice note    : didengar lalu dijawab teks + voice note. Audio non-VN: ditranskrip.
-- Dokumen       : PDF (via Gemini), DOCX, XLSX, PPTX, ZIP (daftar isi), TXT/CSV/JSON/kode -> diringkas. Tambah caption/pertanyaan untuk tanya khusus.
-- Link          : kirim link saja -> halamannya diringkas.
-- Lokasi        : dikirim -> alamatnya disebutkan.
-Balas (reply) media dengan pertanyaan juga bisa, dan di grup pakai perintah: .lihat .baca .ocr .soal .tgambar .edit .stiker .toimg .mp3 .ringkaslink
-Keterbatasan: edit memakai ffmpeg (filter tetap), BUKAN AI generatif. Ganti background / hapus objek / tambah objek belum bisa
-karena API pengedit gambar AI tidak ada yang gratis. Daftar kemampuan edit ditampilkan saat instruksi tidak bisa dijalankan.
-Fitur stiker & edit butuh ffmpeg. Media mentah tidak disimpan di disk (hanya referensi di memori 10 menit; video diproses lewat folder tmp/ lalu dihapus).
+Project ini menggunakan pendekatan Local First, yaitu mengutamakan pemrosesan AI langsung di server sendiri tanpa API eksternal sebagai ketergantungan utama.
 
-=======================================================
-MODE MANDIRI (default): TANPA API AI LAIN
-=======================================================
-Semua "otak" jalan di server sendiri. Key Gemini/Groq/OpenRouter DIABAIKAN selama "useCloud": false.
-(Set "useCloud": true hanya kalau suatu hari mau memakai AI cloud lagi.)
+Prinsip pengembangan
 
-Yang dipakai (semua lokal):
-- Otak bahasa : model Qwen lokal (config "model": 0.5b / 1.5b / coder-1.5b). Beri identitas lewat "botName" dan "creator".
-- Telinga     : Whisper lokal (transformers.js) untuk voice note & audio video. Model diunduh sekali (~80 MB) ke folder models/hf.
-- Mata        : OCR Tesseract (Indonesia+Inggris) + deskripsi gambar lokal (ViT-GPT2, bahasa Inggris lalu diterangkan ulang oleh model bahasa).
-- Mulut       : MMS-TTS Indonesia lokal; kalau gagal, cadangan Google TTS (matikan dengan "ttsWebFallback": false).
-- Dokumen     : PDF (unpdf), DOCX/XLSX/PPTX, TXT/CSV/JSON/kode, ZIP dibaca langsung di server.
-- Cari info   : DuckDuckGo (tanpa key) + Wikipedia, lalu dirangkum model lokal.
-- Alat cerdas : "cuaca bandung", "kurs dolar", "berapa 10 usd ke idr", "gempa", "jadwal sholat jakarta", "ingatkan aku 10 menit minum obat",
-                "harga btc", "jam berapa sekarang" langsung dijalankan tanpa AI.
-- Belajar     : bot belajar dari kamu & menyimpan di data/kb.json
-    .ajari siapa pembuatmu? | Aku dibuat oleh Budi     -> jawaban tetap
-    .simpan Panduan | teks...  atau balas dokumen dengan .simpan Panduan -> bot bisa menjawab dari isinya (pencarian BM25)
-    .pengetahuan, .hapuspengetahuan <no|qa|semua>
-  Hanya owner (ownerNumber di config.json) yang boleh mengajari; kalau ownerNumber kosong, semua orang bisa.
+- ◈ Private: Data dan pemrosesan dapat dikelola sendiri.
+- ◈ Local First: Model AI berjalan di server sendiri.
+- ◈ Modular: Fitur tambahan dapat diaktifkan sesuai kebutuhan.
+- ◈ Efficient: Penggunaan resource disesuaikan dengan spesifikasi server.
+- ◈ Automated: Banyak tugas dapat dilakukan hanya melalui chat WhatsApp.
+- ◈ Flexible: Mendukung AI lokal maupun AI cloud.
 
-Pemasangan: package @huggingface/transformers dan tesseract.js bersifat optional (cukup berat, onnxruntime ~ratusan MB). Kalau gagal terpasang,
-fitur terkait menampilkan pesan, bot tetap jalan. Pemakaian pertama tiap fitur mengunduh modelnya dulu (butuh internet keluar).
+Arsitektur sederhana
 
-Keterbatasan yang jujur:
-- Model bahasa 0.5B/1.5B JAUH lebih lemah daripada AI cloud. Tidak "tahu semua"; untuk fakta terbaru bot mencari di web dulu lalu merangkum.
-  Pakai "model": "1.5b" kalau RAM cukup (dengan fitur media aktif, 0.5b lebih aman di RAM 2 GB; model media dibuang dari RAM saat 60 detik idle).
-- Melatih LLM dari nol tidak mungkin di spek ini; "belajar" di sini = menyimpan pengetahuan & mengambilnya saat menjawab.
-- Deskripsi gambar/video lokal kasar (tanpa detail halus). Suara TTS lokal terdengar robotik. Pembuatan gambar AI tidak tersedia (perlu GPU).
-- Semua pemrosesan berat berjalan satu per satu (antre) dan lambat di CPU 90%.
+             WHATSAPP USER
+                   |
+                   v
+             BAILEYS CLIENT
+                   |
+                   v
+             MESSAGE HANDLER
+                   |
+          +--------+--------+
+          |        |        |
+          v        v        v
+        LOCAL    MEDIA    COMMAND
+         AI     ENGINE    HANDLER
+          |        |        |
+          +--------+--------+
+                   |
+                   v
+             DATA STORAGE
+                   |
+          +--------+--------+
+          |        |        |
+          v        v        v
+         AI DB   DOCUMENTS  SANDBOX
+                   |
+                   v
+             WHATSAPP REPLY
 
-=======================================================
-SETELAH UPGRADE SERVER (CPU 180%, RAM 7 GB, NVMe 10 GB)
-=======================================================
-config.json sudah disetel ulang:
-- "model": "3b"  (Qwen2.5 3B, ~2 GB) -> jauh lebih pintar dari 0.5B/1.5B, masih lancar di ~1,8 core (sekitar 3-5 kata/detik).
-  Untuk coding: "coder-3b". Kalau ingin lebih cepat: "1.5b". Model 7B sengaja tidak dipakai: ~4,7 GB, terpecah beberapa file, dan terlalu lambat di CPU ini.
-- "threads": 2, "contextSize": 3072 (ingatan & dokumen lebih panjang), "maxTokens": 320
-- "sttModel": "Xenova/whisper-small" (mendengar bahasa Indonesia lebih akurat)
-- Model media bertahan di RAM 180 detik ("idleSec") supaya balasan berikutnya lebih cepat.
-Model baru diunduh otomatis saat bot dijalankan ulang (model lama tetap di folder models/, hapus manual kalau mau hemat disk).
+---
 
-=======================================================
-STUDIO: BOT MEMBUAT DOKUMEN, FILE & GAMBAR SENDIRI
-=======================================================
-Semua dibuat di server sendiri (library JS), lalu dikirim ke chat. Tinggal tulis biasa di chat pribadi:
-  "buatkan surat izin sakit untuk kantor dalam bentuk pdf"
-  "bikin makalah tentang perubahan iklim jadi word"
-  "buatkan tabel anggaran acara 17 agustus"            -> Excel (rumus =SUM ikut dibuat)
-  "buatkan presentasi tentang daur ulang sampah"       -> PowerPoint
-  "buatkan poster lomba 17 agustus di balai desa"      -> gambar PNG
-Perintah: .buat .buatpdf .buatword .buatexcel .buatppt .buatcsv .buattxt .buathtml
-Revisi lewat bahasa biasa (30 menit setelah dokumen jadi): "tambahkan bagian kesimpulan", "ubah judulnya jadi ...", "hapus bagian 2", "jadikan word", "jadikan excel/ppt/pdf".
-  Atau kirim/balas dokumen (DOCX/PDF/TXT) lalu .revisi <instruksi>.
-Lain-lain: .kodefile <deskripsi> (kode jadi file), .buatfile nama.ext | isi, .topdf (balas foto/teks), .kirimfile <url>,
-           .fileku (daftar & kirim ulang file buatan, disimpan di data/files, otomatis dihapus >14 hari / >40 file), .hapusfile
-Gambar (tanpa AI generatif, desain template + warna): .desain <deskripsi bebas> (AI memilih template & mengisi teks) atau langsung:
-  .poster Judul | Subjudul | info1; info2      .ucapan Selamat Ulang Tahun | Sinta | Semoga sehat selalu
-  .quote Teks | Penulis                         .sertifikat Nama | Judul | Keterangan | Tanggal | Penerbit
-  .kartunama Nama | Jabatan | Telp | Email | Alamat     .banner Judul | Subjudul     .logo Nama | Slogan     .wallpaper senja
-  .grafik batang Penjualan | Jan=10, Feb=20, Mar=15   (juga: garis, pie)       .meme teks atas | teks bawah  (kirim/balas foto)
-  Tambah warna:laut / senja / hutan / royal / mawar / emas / malam / terang
-Catatan penting:
-- Penulisan dokumen oleh model lokal butuh waktu: surat/tabel ~1-3 menit, makalah/laporan (bertahap per bagian) ~3-6 menit. Bot menampilkan progres.
-  Mutu tulisan model 3B cukup untuk draf; selalu periksa isinya. Data pribadi yang tak diketahui ditulis [placeholder].
-- Gambar adalah desain (teks, bentuk, grafik), BUKAN foto/lukisan hasil AI. Foto realistis butuh GPU; tidak tersedia di spek ini.
-- Teks pada gambar memakai font DejaVu Sans (paket dejavu-fonts-ttf). Emoji tidak tampil pada gambar/PDF.
-- PDF memakai font standar Helvetica (karakter di luar Latin dasar bisa hilang).
-- Paket docx, pdfkit, exceljs, pptxgenjs, @resvg/resvg-js, dejavu-fonts-ttf bersifat optional; jika ada yang gagal terpasang, fitur terkait memberi pesan jelas.
+◇ FITUR UTAMA
 
-=======================================================
-SANDBOX CODING (AI punya ruang kerja sendiri + internet bebas)
-=======================================================
-LANGKAH WAJIB: isi "ownerNumber" di config.json (nomor kamu, mis. 628123456789). Tanpa itu sandbox menolak semua orang.
-Kalau bot tidak mengenalimu sebagai owner, ketik .idku di chat pribadi dan pakai angka yang ditampilkan.
+Kategori| Kemampuan
+AI| Chat, coding, pencarian, penalaran
+Local LLM| Qwen 0.5B, 1.5B, 3B
+Voice| TTS, Whisper, voice changer
+Vision| OCR, deskripsi gambar, video
+Documents| PDF, DOCX, XLSX, PPTX, TXT
+Studio| Membuat dokumen, tabel, presentasi, poster
+Coding| Sandbox, eksekusi kode, debugging
+Memory| Ingatan jangka panjang dan knowledge base
+GitHub| Upload file dan integrasi repository
+Utilities| Cuaca, kurs, gempa, kalkulator, waktu
+Management| Owner, VIP, kuota, moderasi
+Privacy| Data per pengguna dan pengelolaan riwayat
 
-Perintah (khusus owner & orang yang kamu izinkan lewat .izinkode <nomor>, hanya chat pribadi):
-  .coding <tugas>        agen coding otonom: menulis file, menjalankan, membaca error, memperbaiki, sampai selesai (maks "agentSteps" langkah).
-                         Contoh: "buat program python yang mengambil harga bitcoin dari internet lalu simpan grafiknya ke png".
-                         Proyek berlanjut di folder yang sama: ".coding tambahkan fitur ...", ".coding baru <tugas>" untuk memulai konteks baru.
-                         Atau tulis biasa: "buatkan program python hitung faktorial dan jalankan".
-  .jalankan <kode>       jalankan kode langsung (js, py, sh, php, c, cpp). Bisa blok ```kode``` atau balas pesan berisi kode.
-  .shell <perintah>      perintah bash bebas (curl, git, pip install, npm install, dll).
-  .ws / .lihatws / .ambil / .simpanws / .hapusws / .zipws   kelola folder kerja & kirim hasilnya ke chat (file baru dikirim otomatis).
-  .cekruntime            lihat runtime yang terpasang (node, python3, gcc, php, git, ...). Hanya yang ada di server yang bisa dipakai.
-  .sandbox on|off, .izinkode, .cabutkode (owner)
-Fitur: folder kerja pribadi per pengguna (data/sandbox/<nomor>/), internet bebas, pip/npm install (di dalam folder kerja),
-  batas waktu (sandboxTimeoutSec), batas memori yang dipantau & dihentikan paksa (sandboxMemMB), batas disk (sandboxDiskMB), log audit data/sandbox.log.
+---
 
-KEAMANAN - BACA INI:
-- Kode berjalan di server yang sama dengan bot. Kecuali bubblewrap (bwrap) tersedia dan jalan, TIDAK ada isolasi OS (cek di console saat start atau .cekruntime).
-  Artinya kode yang dijalankan secara teknis bisa membaca file bot (sesi WhatsApp, config.json berisi key) dan memakai internet atas nama servermu.
-  Karena itu sandbox sengaja hanya untuk owner dan orang yang benar-benar kamu percaya, dan mati di grup. JANGAN izinkan orang asing.
-- "sandboxGuard" menolak pola berbahaya yang jelas (akses folder bot, rm -rf /, fork bomb, kill proses) untuk kode buatan AI dan pengguna non-owner.
-  Itu hanya pengaman sederhana, bukan tembok keamanan. Owner yang menjalankan .shell/.jalankan sendiri tidak dibatasi guard ("bebas").
-- Kode buatan AI model kecil bisa keliru atau melakukan hal tak terduga. Perhatikan apa yang diminta; agen hanya jalan atas perintahmu.
-- Pakai wajar: banyak penyedia hosting melarang mining, DDoS, port scan, spam. Pelanggaran bisa membuat servermu disuspend.
-- Memori sandbox (1500 MB) dipakai bersama model AI; kalau server sering kehabisan RAM, turunkan sandboxMemMB atau pakai model lebih kecil.
+◇ INSTALASI PTERODACTYL
 
-=======================================================
-TAG FILE -> JALANKAN / CEK / UBAH (untuk owner & orang yang diizinkan, chat pribadi)
-=======================================================
-Cukup TAG (balas) sebuah file/kode lalu tulis biasa:
-  [tag app.py]   "jalankan"                     -> file masuk folder kerja, dijalankan, hasil/file keluaran dikirim ke chat
-  [tag app.py]   "jalankan dengan argumen 5 10 input: budi\n20"   -> argumen & input (stdin) ikut
-  [tag app.py]   "cek kode ini"                 -> cek sintaks otomatis + AI mereview (fungsi, bug/risiko, saran)
-  [tag app.py]   "tambahkan validasi input"     -> agen mengubah file, mengujinya, lalu MENGIRIM file hasil (cadangan asli: app.py.bak)
-  [tag proyek.zip] "jalankan"/"cek"/"tambahkan fitur login" -> zip diekstrak, proyek dikenali (package.json, requirements.txt, Makefile, main.py, dll.)
-  [tag pesan berisi kode] "jalankan" / "cek" / "perbaiki"  -> teks kodenya dipakai sebagai file
-Setelah satu file dikerjakan, 15 menit ke depan cukup tulis "perbaiki errornya", "jalankan lagi", atau "tambahkan fitur X" tanpa tag ulang.
-Perintah setara: .jalankanfile  .cekfile  .ubahfile <instruksi>  .diff <file> (lihat perubahan)  .balikkan <file> (kembali ke .bak)
-  Bisa juga tanpa tag dengan menyebut nama file di folder kerja: .cekfile hello.py
-Dokumen biasa (DOCX/PDF) yang di-tag + "ubah ..." diteruskan ke fitur revisi dokumen; "cek" membacanya seperti .baca.
-Catatan:
-- Proyek server/bot yang berjalan terus akan dihentikan di batas waktu (60-180 dtk) dan laporan log-nya dikirim.
-- Instalasi paket (npm/pip) memakai internet & disk folder kerja. Zip dibatasi 60 MB (isi maks 150 MB).
-- Perubahan oleh model lokal 3B pada file besar/rumit bisa keliru: selalu cek dengan .diff dan uji; .balikkan untuk membatalkan.
+1. Upload project
 
-=======================================================
-PEMAHAMAN DALAM: "membaca semuanya dan langsung mengerti"
-=======================================================
-Jujur: model AI tidak bisa membaca "semuanya dalam 1 token". Setiap model punya batas konteks (di sini "contextSize", kini 6144 token ~ 18 ribu karakter),
-dan membaca teks lebih panjang = lebih lama di CPU. Yang dibuat adalah cara agar hasil akhirnya terasa seperti langsung paham:
-1. Dokumen/halaman PANJANG dibaca bertahap (map-reduce): dipotong, tiap bagian diringkas, lalu digabung. Maks "mrMaxChunks" bagian; kalau lebih
-   banyak, bagian diambil merata dari seluruh isi. Hasil disimpan di cache: dokumen yang sama dibuka lagi = jawaban INSTAN (data/sumcache.json).
-2. Semua yang pernah kamu kirim untuk dibaca (dokumen, PDF, link) otomatis diindeks ("autoIndex"), hanya terlihat olehmu. Lain kali cukup tanya
-   langsung di chat ("tadi di dokumen itu soal biaya bilang apa?") dan bot mencarinya, tanpa membaca ulang. .lupakanbacaan untuk menghapus.
-3. Pencarian hybrid: kata kunci (BM25) + arti (embedding multilingual-e5-small, ±120 MB diunduh sekali). Mengerti sinonim & bahasa campur.
-   Untuk dokumen lama yang belum terindeks arti: .indeks (owner).
-4. Ringkasan percakapan berjalan ("autoSummary"): tiap "summaryEvery" pesan (default 5) bot meringkas obrolan dan menyisipkannya ke ingatan, jadi
-   konteks lama tidak hilang walau riwayat dipangkas. Lihat/hapus: .ringkasanchat.
-5. Peta kode: .petakode <folder> membuat daftar file, fungsi/class, dan impor seluruh proyek (juga disimpan sebagai PETA_KODE.md). Agen coding otomatis
-   memakainya + kerangka file bernomor baris untuk file panjang, jadi tidak perlu membaca semua baris untuk paham proyek.
-Konsekuensi: contextSize besar = memakai lebih banyak RAM (kecil, ~230 MB untuk 6144 di model 3B) dan prompt panjang diproses ~20-40 token/detik di
-CPU ini, jadi membaca 4.000 token bisa 2-3 menit. Turunkan "contextSize" ke 3072 bila ingin lebih cepat. Dengan AI cloud (useCloud true) konteksnya jauh lebih besar & cepat.
+Upload seluruh file berikut ke server:
 
-=======================================================
-DATA SENDIRI PER KONTAK, KUOTA/TOKEN, CACHE BERSAMA, OWNER TANPA BATAS
-=======================================================
-Setiap nomor/kontak punya ruang datanya sendiri (tidak terlihat kontak lain):
-  fakta & nama & bahasa & persona, catatan, pengingat, file buatan, dokumen/bacaan pribadi, tanya-jawab pribadi, ringkasan percakapan, folder kerja sandbox,
-  pengaturan suara, dan riwayat percakapan. Di grup, riwayat & dokumen terakhir tetap terpisah per orang.
-  .profil  .kuota  .namaku <nama>  .bahasa <id/en/jv/su/ar/ja/ko/zh/ms>  .datasaya  .hapusdatasaya ya   (semua orang)
-  .ajari dan .simpan oleh pengguna biasa = berlaku HANYA untuk dirinya (maks 100 tanya-jawab, 15 dokumen). Hanya owner yang bisa membuat pengetahuan umum.
+index.js
+package.json
+config.json
+.npmrc
 
-Kuota harian per kontak ("token sendiri"), reset tengah malam WIB, diatur di config.json -> "limits":
-  umum : 60 pesan AI, 60.000 token, 5 dokumen, 10 gambar, 12 analisis media, 15 voice note
-  vip  : 300 pesan AI, 400.000 token, 30 dokumen, 60 gambar, 80 media, 100 suara   (antrean lebih cepat)
-  owner: PENUH & TANPA BATAS (tanpa kuota, tanpa cooldown, antrean paling depan, tanpa pembatas sandbox)
-  Token dihitung perkiraan dari panjang teks (sekitar 3,2 karakter per token) untuk semua pemakaian AI atas nama kontak itu.
-Owner: .vip <nomor>  .unvip  .setkuota <nomor> <ai|tok|doc|img|media|voice> <angka>  .resetkuota <nomor>  .cekuser <nomor>  .daftaruser  .hapususer <nomor> ya
+Pastikan file ".npmrc" ikut ter-upload.
 
-Cache dipakai bersama semua kontak, tetapi HANYA untuk hal yang aman dibagi:
-  hasil info publik (cuaca, kurs, kripto, gempa, berita, sholat, kamus, Wikipedia), pencarian web, halaman link,
-  transkrip suara / hasil analisis gambar / suara AI yang dibuat dari isi yang sama (dikenali dari isi file, bukan dari siapa pengirimnya),
-  ringkasan dokumen panjang, dan jawaban AI untuk pertanyaan umum yang tidak pribadi & tidak bergantung waktu (12 jam; disela "⚡ dari cache").
-  Percakapan pribadi, data pribadi, dan jawaban yang memakai ingatan seseorang TIDAK pernah masuk cache bersama.
-  Owner: .hapuscache untuk mengosongkan semuanya.
+2. Konfigurasi bot
 
-Ketahanan (mengurangi kesalahan, bukan menjamin nol kesalahan):
-  - Data disimpan atomik (file sementara lalu rename) + cadangan .bak; bila file rusak otomatis dipulihkan dari cadangan.
-  - Cadangan harian ke data/backup/<tanggal> (7 hari terakhir), tiap 6 jam.
-  - Uji mandiri saat start (hasilnya di console dan .cekdiri); tiap perintah dibatasi 30 menit; error tak terduga dicatat & bot tidak mati.
-  - Owner: .cekdiri (cek kesehatan: model, ffmpeg, modul, font, RAM, disk, cache) dan .errorlog (15 error terakhir; kirim ke sini bila perlu perbaikan).
+Buka "config.json", lalu isi nomor WhatsApp bot:
 
-=======================================================
-SENYAP TOTAL & KONTROL OWNER
-=======================================================
-Chat yang kamu ARSIPKAN, BISUKAN, atau BLOKIR di WhatsApp (nomor bot) -> bot TIDAK membalas apa pun: tidak ada balasan, tidak ada "sedang mengetik",
-tidak ada tanda dibaca, tidak ada pengingat/siaran/notifikasi ke chat itu. Berlaku juga untuk grup yang diarsip/dibisukan, dan untuk nomor itu di dalam grup.
-Pengecualian: chat denganmu (owner) tidak pernah disenyapkan, dan perintah owner tetap dilayani walau grupnya diarsip/dibisukan.
-Cara kerja: bot mendengarkan sinkronisasi WhatsApp (arsip, bisu, daftar blokir) dan menyimpannya di data/db.json; status juga diperbarui saat kamu memakai
-  .arsip .bisukan .blokir dari bot. Cek: .statuschat. Matikan salah satu jenis lewat config.json: silentOnArchive / silentOnMute / silentOnBlock.
-Batasan jujur:
-  - Arsip/bisu yang kamu lakukan SEBELUM bot pertama kali menyala belum tentu terkirim ke bot; status baru dikenali saat kamu mengubahnya lagi atau lewat
-    .arsip/.bisukan/.senyap <nomor>. Gunakan .senyap <nomor> (alias .ban) untuk menyenyapkan permanen oleh bot.
-  - WhatsApp bisa mengeluarkan chat dari arsip otomatis bila pengaturan "Tetap diarsipkan" mati; bot mengikuti status terakhir yang ia terima.
-  - Kontak yang kamu blokir memang tidak bisa mengirim pesan; daftar blokir hanya dipakai agar bot tidak membalas/menyiarkan ke mereka.
-Perintah owner: .statuschat  .arsip/.bukaarsip <nomor>  .bisukan <nomor> [jam]/.bukabisu  .blokir/.bukablokir <nomor>  .senyap/.bukasenyap <nomor>  .botgrup on|off
-Pengaturan: .istirahat 23:00-05:00 (bot tidak melayani orang lain di jam itu)  .pemeliharaan on|off  .pergi <alasan>/.kembali  .sambutan <teks>
-  .siaran <teks> lalu .siaran kirim (hanya ke kontak yang pernah memakai bot, jeda acak 5-12 dtk, bisa .siaran stop; pengguna bisa .berhenti)  .statistik  .menuowner
-Perlindungan otomatis: anti-spam (lebih dari floodMax=8 perintah per 10 detik -> dijeda 5 menit; 3x -> dilarang otomatis & owner diberi tahu),
-  sambutan untuk kontak baru, reaksi ⏳/✅/❌ pada tugas panjang, tanda dibaca, dan jeda mengetik acak agar terasa alami (owner tanpa jeda).
+{
+  "botNumber": "628123456789"
+}
 
-=======================================================
-BOT MENGENAL SISTEMNYA SENDIRI (.sistem .bantuan)
-=======================================================
-Bot tahu kondisinya saat ini, bukan menebak: model yang aktif, apakah ffmpeg/modul/font terpasang, apakah GitHub aktif, batas kuota, dan (untuk owner) OS, CPU,
-RAM & disk server yang terbaca langsung dari sistem (termasuk batas panel/cgroup). Pertanyaan seperti "kamu bisa apa?", "kamu pakai model apa?", "siapa yang buat kamu?",
-"spek servermu?", "bisa upload ke github?" dijawab dari kondisi nyata itu (tanpa mengarang). .sistem = ringkasan; .sistem detail = lengkap (owner).
-.bantuan <topik> mencari jawaban di panduan bawaan (README ini). Pengguna biasa hanya mendapat bagian publik; bagian owner/sandbox/keamanan/GitHub hanya untuk owner.
-Agen coding juga diberi tahu lingkungannya (OS, arsitektur, jumlah core, RAM) agar kode yang dibuat cocok dengan server ini.
+Gunakan format nomor internasional tanpa tanda "+".
 
-=======================================================
-GITHUB: UPLOAD DENGAN KODE IZIN
-=======================================================
-Bot bisa mengunggah file/berkas ke GitHub dengan token milik BOT SENDIRI (dipasang owner di server; tidak pernah dikirim ke chat, tidak masuk log, tidak masuk sandbox).
-Persiapan (owner):
-  1. GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token.
-     Repository access: "Only select repositories" (pilih repo tujuan saja). Permissions: Contents = Read and write.
-  2. Isi di config.json: "githubToken": "github_pat_..." (atau variabel lingkungan GITHUB_TOKEN di Startup panel), "githubDefaultRepo": "pemilik/nama".
-     Repo lain yang boleh dipakai pengguna biasa: "githubAllowedRepos": ["pemilik/repo2"]. Cabang bawaan: "githubBranch": "main". Repo harus sudah punya minimal satu commit.
-  3. Jangan pernah membagikan atau meng-commit config.json. Jika token bocor: cabut (revoke) di GitHub lalu buat baru.
-Cara pakai: kirim/tag file (atau .zip dengan kata "ekstrak") lalu tulis "upload ke github" (atau .github upload; opsi: repo=pemilik/nama path=folder/ cabang=dev pesan="catatan commit").
-  Sumber lain: .github upload nama.txt | isi file, .github upload fileku 2 (file buatan bot), atau nama file/folder di sandbox (khusus pengguna terpercaya).
-Syarat KODE IZIN: bot meminta kode 6 digit sekali pakai. Permintaan dikirim ke owner (berisi pengaju, repo, daftar file); owner memberikan kode ke pengaju bila setuju;
-  pengaju mengetik .kodegh <kode>. Kode berlaku 10 menit, hanya untuk pengaju itu, 5x salah = dikunci 15 menit. Jika pengaju adalah owner, kode tampil di chat yang sama sebagai konfirmasi.
-  Owner dapat menolak: .github tolak <kode>; pengaju dapat .github batal.
-Pengaman otomatis: file/jalur sensitif ditolak (.env, config.json, kunci .pem/.key, sesi, .git), folder .github (workflow) hanya untuk owner, file dipindai dari pola kunci/token
-  (ghp_, github_pat_, AIza, gsk_, sk-, private key, dan kunci milik bot) dan upload dibatalkan bila ada, total maks githubMaxMB (20 MB) & 200 file, repo pengguna biasa dibatasi daftar izin,
-  kuota upload per hari (umum 3, vip 20, owner tanpa batas), dan semua pesan keluar/log otomatis menyamarkan token (diganti [disembunyikan]).
-Satu file = satu commit lewat Contents API (memperbarui file jika sudah ada); banyak file = satu commit lewat Git Data API. Hasil: tautan file/commit.
-Catatan jujur: kode yang dijalankan owner lewat sandbox (.shell/.jalankan) bisa membaca config.json karena satu server; jangan menjalankan kode asing sebagai owner.
+3. Pengaturan Egg
 
-=======================================================
-GAYA & BAHASA OTOMATIS
-=======================================================
-Bot mempelajari cara tiap pengguna menulis (dari pesan ke AI): bahasa (Indonesia/Inggris/Jawa/Sunda), nada (formal "saya/Anda", santai "aku/kamu", gaul "gue/lu"),
-pemakaian emoji, dan panjang pesan, lalu membalas dengan gaya serupa agar terasa nyaman. Mulai berlaku setelah ±3 pesan; tidak meniru kata kasar.
-Per pengguna: .gaya (lihat), .gaya off/on, .gaya reset. Pengaturan eksplisit .bahasa dan .persona selalu mengalahkan gaya otomatis.
-Catatan: kemampuan model lokal untuk bahasa Jawa/Sunda terbatas; bila kurang yakin bot mencampur dengan Indonesia santai. Pengguna dengan gaya serupa berbagi cache jawaban umum.
+Gunakan konfigurasi berikut:
 
-=======================================================
-ARSIP PENGGUNA & PRIVASI
-=======================================================
-Semua percakapan dan aktivitas disimpan di folder pengguna/ pada folder bot, satu folder per pengguna bernama <Nama>_<nomor> (nama dari profil WhatsApp / .namaku; folder otomatis
-ikut diganti nama bila nama berubah). Isinya:
-  chat/YYYY-MM-DD.log        riwayat pesan: ◀ dari pengguna, ▶ dari bot (teks, keterangan media, nama file; grup hanya perintah ke bot)
-  aktivitas/YYYY-MM-DD.log   apa saja yang dilakukan: perintah, hasil/kegagalan, waktu proses, permintaan upload GitHub, dll.
-  file/                      salinan file yang dibuat bot untuk pengguna
-  profil.json, data.json     profil, tingkat, gaya terdeteksi; fakta, catatan, pengingat, kuota hari ini, ringkasan chat, dokumen & tanya-jawab pribadi
-  media/                     (opsional) media yang diterima, aktifkan dengan "saveMedia": true (maks 15 MB/file, userMediaMaxMB per pengguna)
-Token/kunci disamarkan di log. Berkas biasa (teks) yang bisa dibuka langsung; folder workspace sandbox tetap di data/sandbox/<nomor> (ikut dilihat lewat .folder).
-Owner membuka semuanya: .riwayat <nomor> [tanggal], .aktivitas <nomor> [tanggal], .folder <nomor>, .ekspor <nomor> (zip), .caririwayat <kata>.
-Pengguna: .riwayatku, .eksporku (zip data sendiri), .privasi, .jangansimpan on/off (jika logOptOut true), .hapusdatasaya ya (menghapus semuanya termasuk folder ini).
-Transparansi: kontak baru mendapat pemberitahuan bahwa percakapan disimpan di server pemilik bot (matikan teks itu dengan "privacyNotice": false hanya jika kamu menyampaikannya dengan cara lain).
-Pengaturan: logChats (true/false), retentionDays (0 = simpan selamanya; angka = hapus log lebih lama dari N hari), userLogMaxMB (batas per pengguna; log terlama dibuang), logOptOut.
-Pertimbangan: menyimpan semua percakapan berarti data orang lain ada di servermu. Jaga akses panel/file, beri tahu pengguna, dan hormati permintaan hapus data.
+Pengaturan| Nilai
+Egg| Node.js
+Runtime| Node 20 atau 22
+Image| Debian / Ubuntu
+Alpine| Tidak disarankan
+JS_FILE| index.js
+
+Startup command alternatif:
+
+npm install && node index.js
+
+Jika Egg sudah melakukan instalasi otomatis, tidak perlu menjalankan "npm install" dua kali.
+
+4. Jalankan server
+
+Klik Start pada panel Pterodactyl.
+
+Pada proses pertama:
+
+- Model AI akan diunduh otomatis.
+- Ukuran model sekitar 0.4 GB untuk 0.5B dan 1.1 GB untuk 1.5B.
+- Bot akan menampilkan kode pairing.
+
+Contoh:
+
+KODE PAIRING: XXXX-XXXX
+
+Masukkan kode melalui:
+
+WhatsApp
+  > Perangkat tertaut
+  > Tautkan perangkat
+  > Tautkan dengan nomor telepon
+
+5. Mulai menggunakan bot
+
+Setelah terhubung, kirim pesan ke nomor bot.
+
+.ai Halo, siapa kamu?
+.menu
+.ping
+
+Untuk chat pribadi, pesan biasa juga dapat langsung diproses.
+
+---
+
+◇ KONFIGURASI SERVER
+
+Rekomendasi berdasarkan resource
+
+Resource| Pengaturan
+CPU 90%, RAM 2 GB| Model 0.5B
+CPU 90%, RAM 2 GB| Context 768
+CPU 180%, RAM 7 GB| Model 3B
+CPU 180%, RAM 7 GB| Threads 2
+CPU 180%, RAM 7 GB| Context 3072–6144
+
+Pengaturan model
+
+Untuk server kecil:
+
+{
+  "model": "0.5b",
+  "threads": 1,
+  "contextSize": 768
+}
+
+Untuk server yang sudah di-upgrade:
+
+{
+  "model": "3b",
+  "threads": 2,
+  "contextSize": 3072,
+  "maxTokens": 320,
+  "idleSec": 180
+}
+
+Model lokal hanya satu yang aktif dalam satu waktu.
+
+Untuk coding, tersedia model "coder-1.5b" dan "coder-3b".
+
+---
+
+◇ PERINTAH WHATSAPP
+
+Ketik ".menu" untuk menampilkan daftar perintah lengkap.
+
+AI Assistant
+
+.ai
+.code
+.cari
+.persona
+.pikir
+.rangkum
+.lihat
+.dengar
+.baca
+
+Writing Assistant
+
+.terjemah
+.ringkas
+.perbaiki
+.jelaskan
+.pantun
+.puisi
+.caption
+.ide
+.email
+
+Fitur penulisan juga bisa digunakan dengan membalas (reply) pesan.
+
+Media
+
+.img
+.qr
+.ssweb
+.ocr
+.edit
+.stiker
+.toimg
+.mp3
+
+Informasi dan Utilities
+
+.cuaca
+.gempa
+.sholat
+.kurs
+.kripto
+.jam
+.hitung
+.pendekin
+.base64
+.password
+.acak
+.pilih
+.dadu
+.koin
+
+Catatan dan Pengingat
+
+.catat
+.catatan
+.hapuscatatan
+.ingatkan
+.pengingat
+.batalingat
+
+Informasi Bot
+
+.menu
+.status
+.ping
+.sistem
+.bantuan
+
+---
+
+◇ AI CLOUD (OPSIONAL)
+
+Jika ingin menggunakan model yang lebih pintar, tersedia integrasi AI cloud gratis.
+
+Urutan pemilihan provider:
+
+Gemini
+   |
+   v
+ Groq
+   |
+   v
+OpenRouter
+   |
+   v
+Local AI (Fallback)
+
+Jika salah satu provider mengalami rate limit (429), sistem akan mencoba provider berikutnya.
+
+1. Google Gemini
+
+Website: https://aistudio.google.com/apikey
+
+Tambahkan ke "config.json":
+
+{
+  "geminiKey": "YOUR_GEMINI_API_KEY"
+}
+
+Kemampuan:
+
+- AI chat.
+- Google Search.
+- Analisis gambar.
+- Voice generation.
+
+Privasi: Pada paket gratis, Google dapat menggunakan data sesuai kebijakan layanannya untuk peningkatan produk. Hindari mengirim informasi rahasia.
+
+2. Groq
+
+Website: https://console.groq.com/keys
+
+{
+  "groqKey": "YOUR_GROQ_API_KEY"
+}
+
+Digunakan untuk:
+
+- AI chat cadangan.
+- Speech-to-text menggunakan Whisper.
+
+3. OpenRouter
+
+Website: https://openrouter.ai/keys
+
+{
+  "openrouterKey": "YOUR_OPENROUTER_API_KEY",
+  "openrouterModel": "MODEL_NAME:free"
+}
+
+Pilih model dengan akhiran ":free" jika ingin menggunakan model gratis.
+
+Environment Variables
+
+API key juga dapat dimasukkan melalui environment variables:
+
+GEMINI_API_KEY=
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+
+Penting: Jangan pernah membagikan API key atau memasukkannya ke repository publik.
+
+Jika muncul error 404, periksa dan sesuaikan "geminiModel" atau "groqModel" dengan model yang masih tersedia.
+
+Fitur yang membutuhkan API key
+
+- AI chat dan coding menggunakan cloud.
+- Pencarian informasi terbaru.
+- Analisis gambar melalui ".lihat".
+- Speech-to-text melalui ".dengar".
+- Voice chat.
+- Gemini TTS.
+- Agen AI yang menggunakan tools.
+
+Untuk menghemat RAM, gunakan:
+
+{
+  "model": "off"
+}
+
+Konsekuensinya, tidak ada fallback AI lokal jika semua API gagal.
+
+---
+
+◇ MODE MANDIRI (LOCAL AI)
+
+<badge>DEFAULT MODE</badge>
+
+Mode ini dirancang agar seluruh sistem AI berjalan di server sendiri tanpa menggunakan API AI eksternal.
+
+Jika:
+
+{
+  "useCloud": false
+}
+
+Maka Gemini, Groq, dan OpenRouter akan diabaikan.
+
+Komponen utama
+
+Komponen| Teknologi
+Otak| Qwen Local LLM
+Telinga| Whisper Transformers.js
+Mata| Tesseract OCR + ViT-GPT2
+Mulut| MMS-TTS
+Dokumen| unpdf dan library JS
+Pencarian| DuckDuckGo + Wikipedia
+Penyimpanan| JSON dan database lokal
+
+Kemampuan lokal
+
+- Menjawab pertanyaan.
+- Menulis dan menjelaskan kode.
+- Menerjemahkan teks.
+- Membaca dokumen.
+- Membaca gambar menggunakan OCR.
+- Mentranskripsikan suara.
+- Menghasilkan suara.
+- Mencari informasi internet.
+- Menyimpan pengetahuan.
+- Mengelola catatan dan pengingat.
+
+Belajar dan Knowledge Base
+
+.ajari siapa pembuatmu? | Aku dibuat oleh Budi
+
+Menyimpan pengetahuan tetap.
+
+.simpan Panduan | teks panduan...
+
+Menyimpan materi untuk digunakan saat menjawab pertanyaan.
+
+.pengetahuan
+.hapuspengetahuan <no|qa|semua>
+
+Hanya owner yang dapat membuat pengetahuan umum. Pengguna biasa hanya dapat mengelola pengetahuan miliknya sendiri.
+
+Keterbatasan
+
+- Model 0.5B dan 1.5B jauh lebih lemah dibanding AI cloud.
+- Model lokal tidak mengetahui semua informasi terbaru.
+- Deskripsi gambar masih terbatas.
+- Suara TTS lokal dapat terdengar robotik.
+- Pembuatan gambar AI generatif tidak tersedia.
+- Proses berat berjalan secara antrean.
+
+---
+
+◇ MEDIA PINTAR
+
+Mendukung pemrosesan berbagai jenis media langsung melalui WhatsApp.
+
+Gambar dan Stiker
+
+Di chat pribadi, kirim foto atau stiker. Bot akan mencoba:
+
+- Menjelaskan isi gambar.
+- Membaca tulisan pada gambar.
+- Mengenali objek secara terbatas.
+- Melakukan edit sederhana.
+
+Contoh:
+
+Jadikan hitam putih
+Blur 10
+Putar 90
+Potong persegi
+Bikin stiker
+
+Video
+
+Mendukung:
+
+- Analisis isi video.
+- Hitam putih.
+- Blur.
+- Mempercepat video.
+- Memperlambat video.
+- Menghilangkan audio.
+
+Batasan:
+
+- Ukuran maksimal sekitar 14 MB.
+- Durasi edit maksimal sekitar 30 detik.
+- Pemrosesan dapat berlangsung lama pada CPU terbatas.
+
+Voice Note
+
+Dengan dukungan API atau model lokal yang sesuai:
+
+- Voice note menjadi teks.
+- AI menjawab melalui teks dan suara.
+- Audio non-VN dapat ditranskripsikan.
+
+Dokumen
+
+Format yang didukung:
+
+PDF
+DOCX
+XLSX
+PPTX
+ZIP
+TXT
+CSV
+JSON
+SOURCE CODE
+
+Bot dapat membaca dan merangkum isi dokumen.
+
+Link dan Lokasi
+
+- Kirim URL untuk merangkum halaman.
+- Kirim lokasi untuk mendapatkan informasi alamat.
+
+Perintah grup
+
+.lihat
+.baca
+.ocr
+.soal
+.tgambar
+.edit
+.stiker
+.toimg
+.mp3
+.ringkaslink
+
+Catatan teknis
+
+- Edit media menggunakan FFmpeg dan filter tetap, bukan AI generatif.
+- Penggantian background dan penghapusan objek berbasis AI belum tersedia.
+- Media mentah tidak disimpan permanen.
+- Referensi media berada di memori sekitar 10 menit.
+- Video diproses melalui folder "tmp/", lalu dihapus.
+
+---
+
+◇ STUDIO DOKUMEN & GAMBAR
+
+Bot dapat membuat dokumen, file, tabel, presentasi, dan desain sederhana langsung dari percakapan.
+
+Membuat dokumen melalui chat
+
+Contoh:
+
+Buatkan surat izin sakit untuk kantor dalam bentuk PDF.
+
+Bikin makalah tentang perubahan iklim jadi Word.
+
+Buatkan tabel anggaran acara 17 Agustus.
+
+Buatkan presentasi tentang daur ulang sampah.
+
+Format keluaran
+
+Format| Hasil
+PDF| Dokumen PDF
+Word| DOCX
+Excel| XLSX
+PowerPoint| PPTX
+CSV| Data tabel
+TXT| Teks biasa
+HTML| Halaman HTML
+PNG| Gambar desain
+
+Perintah Studio
+
+.buat
+.buatpdf
+.buatword
+.buatexcel
+.buatppt
+.buatcsv
+.buattxt
+.buathtml
+.kodefile
+.buatfile
+.topdf
+.kirimfile
+.fileku
+.hapusfile
+
+Revisi dokumen
+
+Dalam 30 menit setelah dokumen dibuat, revisi dapat dilakukan melalui chat biasa.
+
+Contoh:
+
+Tambahkan bagian kesimpulan.
+Ubah judulnya.
+Hapus bagian kedua.
+Jadikan Word.
+Ubah menjadi PDF.
+
+Alternatif:
+
+.revisi <instruksi>
+
+Desain grafis
+
+Fitur desain menggunakan template, bentuk, teks, dan warna.
+
+.desain <deskripsi>
+.poster Judul | Subjudul | Info
+.ucapan Selamat Ulang Tahun | Sinta | Semoga sehat selalu
+.quote Teks | Penulis
+.sertifikat Nama | Judul | Keterangan | Tanggal | Penerbit
+.kartunama Nama | Jabatan | Telp | Email | Alamat
+.banner Judul | Subjudul
+.logo Nama | Slogan
+.wallpaper senja
+
+Grafik dan Meme
+
+.grafik batang Penjualan | Jan=10, Feb=20, Mar=15
+.grafik garis Penjualan | Jan=10, Feb=20
+.grafik pie Data | A=30, B=70
+.meme teks atas | teks bawah
+
+Tema warna:
+
+laut
+senja
+hutan
+royal
+mawar
+emas
+malam
+terang
+
+Keterbatasan Studio
+
+- Gambar merupakan desain berbasis template, bukan gambar generatif.
+- Foto realistis membutuhkan GPU dan model generatif.
+- Teks pada gambar menggunakan DejaVu Sans.
+- Emoji tidak selalu tampil dalam gambar atau PDF.
+- PDF menggunakan Helvetica sehingga karakter di luar Latin dasar dapat hilang.
+- Kualitas tulisan model lokal masih perlu diperiksa.
+
+Waktu pembuatan perkiraan:
+
+- Surat dan tabel: 1–3 menit.
+- Makalah dan laporan: 3–6 menit.
+
+---
+
+◇ SANDBOX CODING
+
+AI memiliki ruang kerja sendiri untuk menulis, menjalankan, membaca, dan memperbaiki kode.
+
+Sandbox memungkinkan AI melakukan proses coding bertahap, termasuk membaca error dan mencoba memperbaikinya.
+
+Persyaratan
+
+Isi "ownerNumber" pada "config.json".
+
+{
+  "ownerNumber": "628123456789"
+}
+
+Tanpa konfigurasi tersebut, akses sandbox akan ditolak.
+
+Jika bot tidak mengenali nomor owner:
+
+.idku
+
+Perintah utama
+
+.coding <tugas>
+.jalankan <kode>
+.shell <perintah>
+.ws
+.lihatws
+.ambil
+.simpanws
+.hapusws
+.zipws
+.cekruntime
+.sandbox on|off
+.izinkode
+.cabutkode
+
+Contoh penggunaan
+
+.coding buat program python untuk mengambil harga bitcoin
+dari internet lalu simpan grafiknya ke PNG.
+
+AI akan mencoba:
+
+1. Menganalisis tugas.
+2. Membuat file.
+3. Menjalankan program.
+4. Membaca error.
+5. Memperbaiki kesalahan.
+6. Mengirim hasil.
+
+Batas proses mengikuti "agentSteps".
+
+Melanjutkan project
+
+.coding tambahkan fitur login.
+
+Untuk memulai konteks baru:
+
+.coding baru buat aplikasi kalkulator.
+
+Eksekusi kode
+
+.jalankan <kode>
+
+Bahasa yang didukung:
+
+JavaScript
+Python
+Bash
+PHP
+C
+C++
+
+Workspace
+
+Setiap pengguna memiliki workspace:
+
+data/sandbox/<nomor>/
+
+Fitur:
+
+- Menulis file.
+- Menjalankan kode.
+- Menginstal npm dan pip.
+- Mengelola folder.
+- Mengunduh dan mengirim hasil.
+- Membuat ZIP project.
+
+Keamanan Sandbox
+
+BACA BAGIAN INI SEBELUM MENGAKTIFKAN FITUR.
+
+Kode berjalan di server yang sama dengan bot.
+
+Jika "bubblewrap (bwrap)" tidak tersedia atau tidak aktif, tidak ada isolasi OS yang memadai.
+
+Artinya kode yang dijalankan secara teknis dapat membaca:
+
+- File project bot.
+- Sesi WhatsApp.
+- "config.json".
+- API key dan kredensial yang tersimpan di server.
+- Informasi lain yang dapat diakses oleh proses bot.
+
+"sandboxGuard" hanya pengaman pola berbahaya sederhana, bukan pengganti isolasi sistem operasi.
+
+Ketentuan:
+
+- Sandbox hanya untuk owner dan pengguna tepercaya.
+- Sandbox dinonaktifkan di grup.
+- Jangan menjalankan kode asing sebagai owner.
+- Perhatikan penggunaan CPU, RAM, disk, dan jaringan.
+- Hindari mining, DDoS, port scanning, dan spam.
+
+Konfigurasi batas resource:
+
+sandboxTimeoutSec
+sandboxMemMB
+sandboxDiskMB
+agentSteps
+
+---
+
+◇ TAG FILE: JALANKAN / CEK / UBAH
+
+Fitur ini memungkinkan pengguna mengirim file atau kode melalui WhatsApp untuk dianalisis dan dikerjakan.
+
+Contoh penggunaan
+
+Tag atau reply file "app.py", kemudian kirim:
+
+jalankan
+
+Untuk memberikan argumen:
+
+jalankan dengan argumen 5 10 input: budi
+20
+
+Untuk pemeriksaan kode:
+
+cek kode ini
+
+Untuk mengubah kode:
+
+tambahkan validasi input
+
+Untuk project ZIP:
+
+[tag proyek.zip] tambahkan fitur login
+
+Perintah terkait
+
+.jalankanfile
+.cekfile
+.ubahfile <instruksi>
+.diff <file>
+.balikkan <file>
+
+File cadangan dibuat dengan ekstensi ".bak".
+
+Setelah file selesai dikerjakan, selama 15 menit pengguna dapat melanjutkan instruksi tanpa melakukan tag ulang.
+
+Batasan
+
+- Proses server yang berjalan terus akan dihentikan ketika mencapai batas waktu.
+- Batas waktu umumnya 60–180 detik.
+- ZIP maksimal 60 MB.
+- Isi ZIP maksimal 150 MB.
+- Instalasi paket menggunakan internet dan disk workspace.
+- Hasil perubahan AI tetap harus diperiksa dan diuji.
+
+---
+
+◇ PEMAHAMAN DOKUMEN & MEMORI
+
+Sistem menggunakan beberapa metode agar AI dapat memahami dokumen panjang tanpa memasukkan seluruh isi ke dalam satu prompt.
+
+1. Pemrosesan bertahap
+
+Dokumen panjang dipotong menjadi beberapa bagian.
+
+Dokumen
+   |
+   v
+Pemotongan
+   |
+   v
+Ringkasan tiap bagian
+   |
+   v
+Penggabungan
+   |
+   v
+Ringkasan akhir
+
+Menggunakan metode map-reduce.
+
+Konfigurasi:
+
+mrMaxChunks
+
+Hasil disimpan di:
+
+data/sumcache.json
+
+2. Auto Index
+
+Dokumen dan halaman yang pernah dibaca dapat diindeks secara otomatis.
+
+Dengan begitu, pengguna dapat menanyakan isi dokumen sebelumnya tanpa harus mengirim ulang.
+
+.lupakanbacaan
+
+3. Hybrid Search
+
+Menggunakan kombinasi:
+
+- BM25 untuk pencarian kata kunci.
+- Multilingual E5 Small untuk pencarian berdasarkan arti.
+
+Model embedding sekitar 120 MB dan diunduh sekali.
+
+.indeks
+
+4. Ringkasan Percakapan
+
+Fitur "autoSummary" menyimpan ringkasan percakapan secara berkala.
+
+Konfigurasi:
+
+summaryEvery
+
+Perintah:
+
+.ringkasanchat
+
+5. Peta Kode
+
+.petakode <folder>
+
+Membuat peta project berisi:
+
+- Daftar file.
+- Fungsi dan class.
+- Import.
+- Struktur project.
+
+Hasil juga disimpan dalam:
+
+PETA_KODE.md
+
+Keterbatasan konteks
+
+Contoh konfigurasi:
+
+{
+  "contextSize": 6144
+}
+
+Context 6144 token kira-kira setara dengan 18.000 karakter, tergantung isi teks.
+
+Semakin besar konteks, semakin besar penggunaan resource dan waktu pemrosesan.
+
+Pada CPU terbatas, prompt panjang dapat membutuhkan beberapa menit.
+
+---
+
+◇ DATA PENGGUNA & KUOTA
+
+Setiap nomor WhatsApp mempunyai ruang data sendiri.
+
+Data yang dipisahkan meliputi:
+
+- Fakta dan ingatan.
+- Catatan.
+- Pengingat.
+- File buatan.
+- Dokumen pribadi.
+- Riwayat percakapan.
+- Ringkasan chat.
+- Workspace sandbox.
+- Pengaturan suara.
+- Profil dan bahasa.
+
+Perintah pengguna
+
+.profil
+.kuota
+.namaku <nama>
+.bahasa <kode>
+.datasaya
+.hapusdatasaya ya
+
+Bahasa yang didukung:
+
+id en jv su ar ja ko zh ms
+
+Kuota harian
+
+Kuota diatur melalui "config.json" bagian "limits".
+
+Jenis| Umum| VIP
+AI Messages| 60| 300
+Tokens| 60.000| 400.000
+Documents| 5| 30
+Images| 10| 60
+Media Analysis| 12| 80
+Voice Notes| 15| 100
+
+Owner memiliki akses tanpa batas kuota.
+
+Kuota:
+
+- Reset tengah malam WIB.
+- Dihitung berdasarkan perkiraan penggunaan token.
+- Mengikuti sistem antrean.
+- VIP mendapat prioritas antrean lebih tinggi.
+
+Perintah owner
+
+.vip <nomor>
+.unvip
+.setkuota <nomor> <ai|tok|doc|img|media|voice> <angka>
+.resetkuota <nomor>
+.cekuser <nomor>
+.daftaruser
+.hapususer <nomor> ya
+
+---
+
+◇ CACHE BERSAMA
+
+Cache digunakan bersama untuk data yang aman dibagikan.
+
+Contohnya:
+
+- Cuaca.
+- Kurs.
+- Kripto.
+- Gempa.
+- Berita.
+- Jadwal sholat.
+- Wikipedia.
+- Halaman publik.
+- Ringkasan dokumen.
+- Jawaban pertanyaan umum yang tidak bersifat pribadi.
+
+Jawaban cache dapat ditandai:
+
+⚡ Dari cache
+
+Data percakapan pribadi dan jawaban yang menggunakan ingatan seseorang tidak dimasukkan ke cache bersama.
+
+Perintah owner:
+
+.hapuscache
+
+---
+
+◇ SISTEM SUARA
+
+Fitur suara membutuhkan FFmpeg dan komponen TTS/STT yang sesuai.
+
+Perintah suara
+
+.vn <teks>
+.vai <pertanyaan>
+.efek <nama> <teks>
+.ubahsuara <efek>
+.suara on
+.suara off
+.suara efek <nama>
+.suara bahasa <kode>
+.gantisuara <nama>
+
+Efek suara
+
+robot
+cowok
+cewek
+anak
+raksasa
+alien
+gema
+hantu
+radio
+cepat
+lambat
+
+Gemini TTS
+
+Suara yang tersedia:
+
+Kore
+Puck
+Charon
+Fenrir
+Aoede
+Zephyr
+Leda
+Orus
+
+Catatan teknis
+
+- Google Translate TTS digunakan sebagai alternatif tanpa API key.
+- Gemini TTS menghasilkan suara yang lebih natural.
+- FFmpeg dipasang melalui "@ffmpeg-installer/ffmpeg" jika tersedia.
+- Jika instalasi gagal, fitur suara tertentu dapat dinonaktifkan tanpa mematikan seluruh bot.
+- WhatsApp call tidak dapat dijawab oleh bot melalui Baileys.
+- Panggilan masuk ditolak otomatis jika "rejectCalls" aktif.
+- Speech-to-text membutuhkan model atau provider yang sesuai.
+
+---
+
+◇ KETAHANAN SISTEM
+
+Beberapa mekanisme digunakan untuk mengurangi risiko kerusakan data dan error yang tidak terduga.
+
+Penyimpanan
+
+- Penulisan data atomik.
+- File sementara sebelum rename.
+- Backup ".bak".
+- Pemulihan otomatis ketika file rusak.
+- Backup harian.
+- Penyimpanan backup selama 7 hari terakhir.
+- Backup berkala setiap 6 jam.
+
+Pemeriksaan sistem
+
+.cekdiri
+.errorlog
+
+".cekdiri" memeriksa:
+
+- Model.
+- FFmpeg.
+- Modul.
+- Font.
+- RAM.
+- Disk.
+- Cache.
+
+".errorlog" menampilkan 15 error terakhir.
+
+Catatan
+
+Ketahanan sistem mengurangi kemungkinan kerusakan, tetapi tidak menjamin sistem bebas dari semua error.
+
+---
+
+◇ KONTROL OWNER
+
+Owner memiliki sejumlah perintah untuk mengatur operasional bot.
+
+Manajemen chat
+
+.statuschat
+.arsip <nomor>
+.bukaarsip <nomor>
+.bisukan <nomor> [jam]
+.bukabisu <nomor>
+.blokir <nomor>
+.bukablokir <nomor>
+.senyap <nomor>
+.bukasenyap <nomor>
+.botgrup on|off
+
+Pengaturan operasional
+
+.istirahat 23:00-05:00
+.pemeliharaan on|off
+.pergi <alasan>
+.kembali
+.sambutan <teks>
+
+Siaran pesan
+
+.siaran <teks>
+.siaran kirim
+.siaran stop
+
+Siaran hanya dikirim kepada kontak yang pernah menggunakan bot, dengan jeda acak sekitar 5–12 detik.
+
+Pengguna dapat berhenti menerima siaran melalui perintah yang tersedia.
+
+Statistik
+
+.statistik
+.menuowner
+
+Anti-spam
+
+Pengaturan bawaan:
+
+- Lebih dari 8 perintah dalam 10 detik akan memicu jeda 5 menit.
+- Pelanggaran berulang dapat menyebabkan larangan otomatis.
+- Owner mendapatkan pemberitahuan.
+
+---
+
+◇ SENYAP TOTAL
+
+Bot dapat mengikuti status arsip, bisu, dan blokir WhatsApp untuk menghindari balasan ke chat tertentu.
+
+Ketika status dikenali, bot dapat menonaktifkan:
+
+- Balasan pesan.
+- Indikator mengetik.
+- Tanda dibaca.
+- Pengingat.
+- Siaran dan notifikasi.
+
+Pengaturan:
+
+silentOnArchive
+silentOnMute
+silentOnBlock
+
+Perintah:
+
+.statuschat
+.senyap <nomor>
+.bukasenyap <nomor>
+
+Batasan
+
+- Status sebelum bot pertama kali aktif belum tentu tersinkronisasi.
+- WhatsApp dapat mengubah status arsip secara otomatis.
+- Kontak yang diblokir tidak dapat mengirim pesan.
+- Sinkronisasi mengikuti informasi yang diterima bot dari WhatsApp.
+
+---
+
+◇ BOT MENGENAL SISTEMNYA SENDIRI
+
+Bot dapat membaca kondisi runtime dan menjawab pertanyaan berdasarkan informasi sistem yang tersedia.
+
+Contoh pertanyaan:
+
+Kamu bisa apa?
+Kamu pakai model apa?
+Siapa yang membuatmu?
+Berapa RAM servermu?
+Bisa upload ke GitHub?
+
+Perintah:
+
+.sistem
+.sistem detail
+.bantuan <topik>
+
+Informasi yang dapat diperiksa:
+
+- OS.
+- CPU.
+- RAM.
+- Disk.
+- Model AI.
+- FFmpeg.
+- Modul.
+- Font.
+- GitHub.
+- Batas kuota.
+
+Jawaban bergantung pada informasi runtime yang benar-benar dapat dibaca.
+
+---
+
+◇ INTEGRASI GITHUB
+
+Bot mendukung upload file ke GitHub menggunakan token milik bot sendiri.
+
+Persiapan
+
+1. Buka GitHub.
+2. Masuk ke Settings.
+3. Pilih Developer settings.
+4. Buka Personal access tokens.
+5. Pilih Fine-grained tokens.
+6. Buat token baru.
+
+Rekomendasi permission:
+
+Pengaturan| Nilai
+Repository access| Only select repositories
+Contents| Read and write
+
+Konfigurasi
+
+Tambahkan ke "config.json":
+
+{
+  "githubToken": "github_pat_...",
+  "githubDefaultRepo": "pemilik/nama",
+  "githubAllowedRepos": [
+    "pemilik/repo2"
+  ],
+  "githubBranch": "main"
+}
+
+Token juga dapat menggunakan environment variable:
+
+GITHUB_TOKEN=
+
+Repository tujuan harus sudah memiliki minimal satu commit.
+
+Penggunaan
+
+Kirim atau tag file, kemudian tulis:
+
+upload ke github
+
+Atau:
+
+.github upload
+
+Dengan opsi:
+
+repo=pemilik/nama
+path=folder/
+cabang=dev
+pesan="Update project"
+
+Sumber file lainnya:
+
+.github upload nama.txt | isi file
+.github upload fileku 2
+
+Sistem kode izin
+
+Untuk pengguna biasa, bot meminta kode izin 6 digit sekali pakai.
+
+Alurnya:
+
+Pengguna meminta upload
+          |
+          v
+Owner menerima permintaan
+          |
+          v
+Owner menyetujui
+          |
+          v
+Kode dikirim ke pengguna
+          |
+          v
+Pengguna mengetik .kodegh
+          |
+          v
+Upload diproses
+
+Kode:
+
+- Berlaku 10 menit.
+- Hanya untuk pengguna yang meminta.
+- Maksimal 5 kali kesalahan.
+- Salah 5 kali menyebabkan penguncian 15 menit.
+
+Perintah owner:
+
+.github tolak <kode>
+
+Pengguna:
+
+.github batal
+.kodegh <kode>
+
+Perlindungan upload
+
+- File ".env" ditolak.
+- "config.json" ditolak.
+- File ".pem" dan ".key" ditolak.
+- File sesi ditolak.
+- Folder ".git" ditolak.
+- Folder ".github" hanya untuk owner.
+- Pola token dan API key dipindai.
+- Maksimal 20 MB.
+- Maksimal 200 file.
+- Kuota upload harian diberlakukan.
+- Token disamarkan dalam log.
+
+Kuota:
+
+Jenis| Upload per hari
+Umum| 3
+VIP| 20
+Owner| Tanpa batas
+
+Satu file menggunakan satu commit melalui Contents API. Banyak file menggunakan Git Data API.
+
+Keamanan: Jangan pernah memasukkan token GitHub ke repository publik. Jika token bocor, segera revoke dan buat token baru.
+
+---
+
+◇ GAYA & BAHASA OTOMATIS
+
+Bot dapat mempelajari pola komunikasi setiap pengguna.
+
+Yang diamati:
+
+- Bahasa.
+- Nada bicara.
+- Penggunaan emoji.
+- Panjang pesan.
+- Gaya formal atau santai.
+
+Contoh gaya:
+
+- Formal: saya / Anda.
+- Santai: aku / kamu.
+- Gaul: gue / lu.
+
+Adaptasi biasanya mulai berlaku setelah sekitar 3 pesan.
+
+Perintah:
+
+.gaya
+.gaya on
+.gaya off
+.gaya reset
+
+Pengaturan ".bahasa" dan ".persona" tetap memiliki prioritas lebih tinggi.
+
+Model lokal memiliki keterbatasan dalam memahami bahasa Jawa dan Sunda. Jika kurang yakin, bot dapat mencampurnya dengan bahasa Indonesia.
+
+---
+
+◇ ARSIP PENGGUNA & PRIVASI
+
+Data setiap pengguna disimpan dalam folder terpisah.
+
+Contoh struktur:
+
+pengguna/
+  Nama_628123456789/
+    chat/
+      2026-12-02.log
+    aktivitas/
+      2026-12-02.log
+    file/
+    media/
+    profil.json
+    data.json
+
+Isi penyimpanan
+
+- Riwayat percakapan.
+- Aktivitas perintah.
+- File yang dibuat.
+- Profil.
+- Bahasa.
+- Gaya komunikasi.
+- Catatan.
+- Pengingat.
+- Kuota.
+- Ringkasan.
+- Dokumen pribadi.
+
+Perintah owner
+
+.riwayat <nomor> [tanggal]
+.aktivitas <nomor> [tanggal]
+.folder <nomor>
+.ekspor <nomor>
+.caririwayat <kata>
+
+Perintah pengguna
+
+.riwayatku
+.eksporku
+.privasi
+.jangansimpan on|off
+.hapusdatasaya ya
+
+Pengaturan
+
+logChats
+retentionDays
+userLogMaxMB
+logOptOut
+privacyNotice
+saveMedia
+
+Pengaturan:
+
+- "retentionDays: 0" berarti log disimpan tanpa batas waktu.
+- "logChats" mengatur pencatatan percakapan.
+- "saveMedia" mengatur penyimpanan media.
+- "logOptOut" mengatur opsi pengguna untuk tidak disimpan.
+
+Transparansi
+
+Kontak baru mendapatkan pemberitahuan bahwa percakapan dapat disimpan di server pemilik bot.
+
+Pemilik server bertanggung jawab menjaga keamanan data, akses panel, file, dan kredensial.
+
+Jangan mengaktifkan penyimpanan data pribadi tanpa memperhatikan persetujuan dan privasi pengguna.
+
+---
+
+◇ PEMECAHAN MASALAH
+
+Error: "EALLOWGIT"
+
+Pesan:
+
+git have been disabled
+
+Penyebab: npm pada Node 24 dapat memblokir paket yang menggunakan Git.
+
+Solusi: pastikan file ".npmrc" ikut di-upload.
+
+Isinya:
+
+allow-git=all
+
+Error: "EINVALIDTAGNAME"
+
+Pesan:
+
+EINVALIDTAGNAME ... &&
+
+Penyebab: kolom "Additional Node Packages" di Startup Pterodactyl terisi "&&".
+
+Solusi:
+
+- Buka Startup Configuration.
+- Kosongkan "Additional Node Packages".
+- Gunakan startup command yang benar.
+
+Bot sering mati / OOM
+
+Solusi:
+
+- Turunkan model menjadi "0.5b".
+- Kurangi "contextSize" menjadi 768.
+- Kurangi jumlah fitur media aktif.
+- Periksa penggunaan RAM.
+- Periksa log server.
+
+Pairing gagal
+
+Periksa:
+
+- Nomor bot.
+- Kode pairing.
+- Koneksi internet.
+- Status sesi WhatsApp.
+- Console Pterodactyl.
+
+Model gagal diunduh
+
+Periksa:
+
+- Koneksi internet server.
+- Kapasitas disk.
+- Izin folder.
+- Ketersediaan sumber model.
+
+---
+
+◇ KETERBATASAN SISTEM
+
+Project ini dirancang untuk berjalan pada server dengan resource terbatas. Karena itu, beberapa hal perlu dipahami:
+
+1. Model lokal 0.5B dan 1.5B tidak setara dengan model AI cloud besar.
+2. Model 3B lebih baik, tetapi tetap memiliki keterbatasan.
+3. Pemrosesan media membutuhkan RAM dan CPU tambahan.
+4. TTS lokal dapat terdengar robotik.
+5. Desain gambar bukan gambar AI generatif.
+6. Sandbox tanpa isolasi OS bukan lingkungan yang benar-benar aman.
+7. Layanan eksternal gratis dapat mengalami perubahan, pembatasan, atau penghentian.
+8. AI dapat memberikan jawaban yang keliru. Periksa hasil penting secara manual.
+
+Layanan eksternal yang digunakan
+
+Layanan| Kegunaan
+Pollinations.ai| Layanan gambar
+wttr.in| Cuaca
+Wikipedia| Informasi
+BMKG| Gempa
+Aladhan| Jadwal sholat
+ER API| Kurs
+CoinGecko| Kripto
+QRServer| QR Code
+thum.io| Screenshot website
+is.gd| URL shortener
+DuckDuckGo| Pencarian
+
+Layanan tersebut dapat berubah atau tidak tersedia sewaktu-waktu.
+
+---
+
+◇ PROJECT INFORMATION
+
+AI LOCAL + WHATSAPP BOT
+
+Runtime       : Node.js
+WhatsApp      : Baileys
+Deployment    : Pterodactyl
+Architecture  : Single Process
+AI            : Local LLM + Optional Cloud
+Storage       : Local Files / JSON
+Automation    : WhatsApp Commands
+
+Prinsip utama
+
+«Build locally. Process independently. Automate everything.»
+
+Project ini dibuat untuk menghadirkan asisten WhatsApp yang fleksibel, mandiri, dan dapat dikembangkan sesuai kebutuhan server.
+
+Terima kasih telah menggunakan dan mengembangkan project ini.
+
+---
+
+<p align="center">
+  **AI LOCAL + WHATSAPP BOT**Powered by Node.js & Local AI
+
+"SELF-HOSTED" · "OPEN TO DEVELOPMENT" · "LOCAL FIRST"
+
+</p>
