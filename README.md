@@ -14,39 +14,39 @@ Dirancang untuk dijalankan secara mandiri pada server Pterodactyl dengan konfigu
 
 Daftar Isi
 
-- ["1. Gambaran Project"](#1-gambaran-project)
-- ["2. Fitur Utama"](#2-fitur-utama)
-- ["3. Arsitektur Sistem"](#3-arsitektur-sistem)
-- ["4. Persyaratan Server"](#4-persyaratan-server)
-- ["5. Instalasi Pterodactyl"](#5-instalasi-pterodactyl)
-- ["6. Konfigurasi"](#6-konfigurasi)
-- ["7. Perintah WhatsApp"](#7-perintah-whatsapp)
-- ["8. Sistem AI"](#8-sistem-ai)
-- ["9. AI Cloud"](#9-ai-cloud)
-- ["10. AI Lokal"](#10-ai-lokal)
-- ["11. Pemrosesan Media"](#11-pemrosesan-media)
-- ["12. Sistem Suara"](#12-sistem-suara)
-- ["13. Studio Dokumen dan Desain"](#13-studio-dokumen-dan-desain)
-- ["14. Coding Workspace dan Sandbox"](#14-coding-workspace-dan-sandbox)
-- ["15. Pemrosesan File dan Project"](#15-pemrosesan-file-dan-project)
-- ["16. Dokumen, Memori, dan Knowledge Base"](#16-dokumen-memori-dan-knowledge-base)
-- ["17. Data Pengguna dan Kuota"](#17-data-pengguna-dan-kuota)
-- ["18. Cache Bersama"](#18-cache-bersama)
-- ["19. Integrasi GitHub"](#19-integrasi-github)
-- ["20. Manajemen Owner"](#20-manajemen-owner)
-- ["21. Sistem Senyap"](#21-sistem-senyap)
-- ["22. Adaptasi Bahasa dan Gaya"](#22-adaptasi-bahasa-dan-gaya)
-- ["23. Keamanan dan Privasi"](#23-keamanan-dan-privasi)
-- ["24. Ketahanan Sistem"](#24-ketahanan-sistem)
-- ["25. Sistem Informasi Runtime"](#25-sistem-informasi-runtime)
-- ["26. Layanan Eksternal"](#26-layanan-eksternal)
-- ["27. Pemecahan Masalah"](#27-pemecahan-masalah)
-- ["28. Batasan Sistem"](#28-batasan-sistem)
-- ["29. Informasi Project"](#29-informasi-project)
+- [1. Gambaran Project](#1-gambaran-project)
+- [2. Fitur Utama](#2-fitur-utama)
+- [3. Arsitektur Sistem](#3-arsitektur-sistem)
+- [4. Persyaratan Server](#4-persyaratan-server)
+- [5. Instalasi Pterodactyl](#5-instalasi-pterodactyl)
+- [6. Konfigurasi](#6-konfigurasi)
+- [7. Perintah WhatsApp](#7-perintah-whatsapp)
+- [8. Sistem AI](#8-sistem-ai)
+- [9. AI Cloud](#9-ai-cloud)
+- [10. AI Lokal](#10-ai-lokal)
+- [11. Pemrosesan Media](#11-pemrosesan-media)
+- [12. Sistem Suara](#12-sistem-suara)
+- [13. Studio Dokumen dan Desain](#13-studio-dokumen-dan-desain)
+- [14. Coding Workspace dan Sandbox](#14-coding-workspace-dan-sandbox)
+- [15. Pemrosesan File dan Project](#15-pemrosesan-file-dan-project)
+- [16. Dokumen, Memori, dan Knowledge Base](#16-dokumen-memori-dan-knowledge-base)
+- [17. Data Pengguna dan Kuota](#17-data-pengguna-dan-kuota)
+- [18. Cache Bersama](#18-cache-bersama)
+- [19. Integrasi GitHub](#19-integrasi-github)
+- [20. Manajemen Owner](#20-manajemen-owner)
+- [21. Sistem Senyap](#21-sistem-senyap)
+- [22. Adaptasi Bahasa dan Gaya](#22-adaptasi-bahasa-dan-gaya)
+- [23. Keamanan dan Privasi](#23-keamanan-dan-privasi)
+- [24. Ketahanan Sistem](#24-ketahanan-sistem)
+- [25. Sistem Informasi Runtime](#25-sistem-informasi-runtime)
+- [26. Layanan Eksternal](#26-layanan-eksternal)
+- [27. Pemecahan Masalah](#27-pemecahan-masalah)
+- [28. Batasan Sistem](#28-batasan-sistem)
+- [29. Informasi Project](#29-informasi-project)
 
 ---
 
-1. Gambaran Project
+## 1. Gambaran Project
 
 AI Local + WhatsApp Bot adalah aplikasi asisten WhatsApp yang menggabungkan berbagai layanan otomatisasi dalam satu proses Node.js.
 
@@ -78,7 +78,7 @@ Teknologi utama
 
 ---
 
-2. Fitur Utama
+## 2. Fitur Utama
 
 Kategori| Kemampuan
 AI Assistant| Chat, coding, penjelasan, dan penalaran
@@ -100,7 +100,7 @@ Privacy| Data pengguna dan pengelolaan riwayat
 
 ---
 
-3. Arsitektur Sistem
+## 3. Arsitektur Sistem
 
 Sistem menggunakan satu proses utama yang menangani koneksi WhatsApp, perintah, AI, media, dan penyimpanan data.
 
@@ -150,7 +150,7 @@ Komponen sistem
 
 ---
 
-4. Persyaratan Server
+## 4. Persyaratan Server
 
 Persyaratan dasar
 
@@ -201,7 +201,7 @@ Model coding yang tersedia antara lain "coder-1.5b" dan "coder-3b", sesuai imple
 
 ---
 
-5. Instalasi Pterodactyl
+## 5. Instalasi Pterodactyl
 
 5.1 Upload project
 
@@ -297,7 +297,7 @@ Pada chat pribadi, pesan biasa juga dapat diproses sesuai konfigurasi.
 
 ---
 
-6. Konfigurasi
+## 6. Konfigurasi
 
 Konfigurasi utama berada di:
 
@@ -335,7 +335,7 @@ Jangan memasukkan nilai rahasia ke repository publik.
 
 ---
 
-7. Perintah WhatsApp
+## 7. Perintah WhatsApp
 
 Ketik ".menu" untuk melihat daftar perintah yang tersedia pada versi bot yang sedang berjalan.
 
@@ -418,7 +418,7 @@ Tidak semua perintah memiliki kebutuhan provider yang sama. Sebagian fitur mengg
 
 ---
 
-8. Sistem AI
+## 8. Sistem AI
 
 Project mendukung dua jalur pemrosesan AI:
 
@@ -441,7 +441,7 @@ Pilihan mode mengikuti konfigurasi "useCloud".
 
 ---
 
-9. AI Cloud
+## 9. AI Cloud
 
 AI cloud merupakan fitur opsional untuk menggunakan model eksternal.
 
@@ -548,7 +548,7 @@ Jika muncul error "404", periksa nama model pada "geminiModel" atau "groqModel".
 
 ---
 
-10. AI Lokal
+## 10. AI Lokal
 
 Default Mode: Local AI
 
@@ -621,7 +621,7 @@ Pengetahuan umum hanya dapat dibuat oleh owner. Pengguna biasa mengelola pengeta
 
 ---
 
-11. Pemrosesan Media
+## 11. Pemrosesan Media
 
 Sistem mendukung pemrosesan berbagai jenis media melalui WhatsApp.
 
@@ -721,7 +721,7 @@ Bot dapat membaca dan merangkum isi dokumen.
 
 ---
 
-12. Sistem Suara
+## 12. Sistem Suara
 
 Sistem suara menggunakan kombinasi TTS, STT, dan FFmpeg.
 
@@ -786,7 +786,7 @@ FFmpeg dapat dipasang melalui "@ffmpeg-installer/ffmpeg" jika tersedia. Jika ins
 
 ---
 
-13. Studio Dokumen dan Desain
+## 13. Studio Dokumen dan Desain
 
 Studio memungkinkan pengguna membuat dokumen, tabel, presentasi, dan desain sederhana melalui percakapan WhatsApp.
 
@@ -898,7 +898,7 @@ Makalah dan laporan| 3–6 menit
 
 ---
 
-14. Coding Workspace dan Sandbox
+## 14. Coding Workspace dan Sandbox
 
 Fitur coding menyediakan workspace untuk membuat, menjalankan, membaca, dan memperbaiki kode.
 
@@ -1008,7 +1008,7 @@ agentSteps
 
 ---
 
-15. Pemrosesan File dan Project
+## 15. Pemrosesan File dan Project
 
 Fitur ini memungkinkan pengguna mengirim file atau project untuk diperiksa dan dimodifikasi.
 
@@ -1062,7 +1062,7 @@ Penting: Perubahan yang dibuat AI tidak selalu benar. Periksa ".diff", jalankan 
 
 ---
 
-16. Dokumen, Memori, dan Knowledge Base
+## 16. Dokumen, Memori, dan Knowledge Base
 
 Sistem menyediakan pemrosesan dokumen bertahap agar dokumen panjang dapat dipahami tanpa memasukkan seluruh isi ke dalam satu prompt.
 
@@ -1156,7 +1156,7 @@ Konteks yang lebih besar membutuhkan resource dan waktu pemrosesan tambahan. Pad
 
 ---
 
-17. Data Pengguna dan Kuota
+## 17. Data Pengguna dan Kuota
 
 Setiap nomor WhatsApp memiliki data tersendiri.
 
@@ -1220,7 +1220,7 @@ Ketentuan:
 
 ---
 
-18. Cache Bersama
+## 18. Cache Bersama
 
 Cache digunakan untuk menyimpan hasil yang aman digunakan kembali.
 
@@ -1250,7 +1250,7 @@ Perintah owner:
 
 ---
 
-19. Integrasi GitHub
+## 19. Integrasi GitHub
 
 Bot mendukung upload file ke GitHub menggunakan Personal Access Token.
 
@@ -1389,7 +1389,7 @@ Satu file menggunakan Contents API. Upload banyak file menggunakan Git Data API.
 
 ---
 
-20. Manajemen Owner
+## 20. Manajemen Owner
 
 Owner memiliki kontrol untuk mengatur operasional bot.
 
@@ -1441,7 +1441,7 @@ Pengaturan bawaan:
 
 ---
 
-21. Sistem Senyap
+## 21. Sistem Senyap
 
 Bot dapat mengikuti status arsip, bisu, dan blokir WhatsApp sesuai informasi yang diterima dari koneksi.
 
@@ -1480,7 +1480,7 @@ Keterbatasan
 
 ---
 
-22. Adaptasi Bahasa dan Gaya
+## 22. Adaptasi Bahasa dan Gaya
 
 Bot dapat menyesuaikan gaya komunikasi berdasarkan pola pesan pengguna.
 
@@ -1516,7 +1516,7 @@ Model lokal memiliki keterbatasan dalam memahami bahasa Jawa dan Sunda. Hasilnya
 
 ---
 
-23. Keamanan dan Privasi
+## 23. Keamanan dan Privasi
 
 Setiap pengguna memiliki data yang dipisahkan berdasarkan nomor WhatsApp.
 
@@ -1598,7 +1598,7 @@ Jangan menyimpan data pribadi pengguna tanpa memperhatikan persetujuan dan kebij
 
 ---
 
-24. Ketahanan Sistem
+## 24. Ketahanan Sistem
 
 Beberapa mekanisme digunakan untuk mengurangi risiko kerusakan data dan kegagalan proses.
 
@@ -1639,7 +1639,7 @@ Tetap lakukan backup manual secara berkala.
 
 ---
 
-25. Sistem Informasi Runtime
+## 25. Sistem Informasi Runtime
 
 Bot dapat membaca kondisi runtime untuk menjawab pertanyaan mengenai sistem yang sedang berjalan.
 
@@ -1676,7 +1676,7 @@ Informasi yang ditampilkan bergantung pada data runtime yang benar-benar dapat d
 
 ---
 
-26. Layanan Eksternal
+## 26. Layanan Eksternal
 
 Beberapa fitur menggunakan layanan eksternal.
 
@@ -1701,7 +1701,7 @@ Ketersediaan layanan bukan sesuatu yang dapat dijamin oleh aplikasi.
 
 ---
 
-27. Pemecahan Masalah
+## 27. Pemecahan Masalah
 
 27.1 Error "EALLOWGIT"
 
@@ -1802,7 +1802,7 @@ Periksa:
 
 ---
 
-28. Batasan Sistem
+## 28. Batasan Sistem
 
 Project ini dirancang agar dapat berjalan pada server dengan resource terbatas. Ada beberapa hal yang perlu dipahami sebelum menggunakannya.
 
@@ -1825,7 +1825,7 @@ Project ini bukan pengganti sistem keamanan server profesional. Fitur eksekusi k
 
 ---
 
-29. Informasi Project
+## 29. Informasi Project
 
 AI LOCAL + WHATSAPP BOT
 
