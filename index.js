@@ -4268,6 +4268,7 @@ async function start() {
     const { state, saveCreds } = await useMultiFileAuthState("session");
     let version;
     try { ({ version } = await fetchLatestBaileysVersion()); } catch { /* pakai versi bawaan Baileys */ }
+    if (retry === 0) console.log("Versi WA web:", version ? version.join(".") : "bawaan Baileys");
     const sock = makeWASocket({
       ...(version ? { version } : {}),
       auth: state,
@@ -4335,6 +4336,9 @@ async function start() {
           pairingShown = false;
           scheduleStart(500);
           return;
+        }
+        if (code === 405 && retry === 2) {
+          console.log("Kode 405 berulang: WhatsApp menolak versi Baileys ini. Jalankan: npm install @whiskeysockets/baileys@latest   lalu hapus folder session dan jalankan lagi.");
         }
         retry++;
         const wait = Math.min(60000, 2000 * 2 ** Math.min(retry, 5)); // 4s,8s,16s,32s,60s
