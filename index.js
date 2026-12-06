@@ -91,6 +91,7 @@ const cfg = {
   sandboxInGroups: false,
   sandboxIsolation: "auto",
   sandboxGuard: true,
+  sandboxAutoInstall: true,
   sandboxAutoSend: true,
   sandboxTimeoutSec: 60,
   sandboxMemMB: 1500,
@@ -2484,8 +2485,49 @@ function groupRssMB(pgid) {
 }
 
 let sbChain = Promise.resolve();
-function sbRun(c, lang, code, opts = {}) {
-  const job = sbChain.then(() => sbExec(c, lang, code, opts));
+// Deteksi modul yang hilang dari pesan error, lalu pasang otomatis dan jalankan ulang (maks 3 kali)
+const PY_PKG = { cv2: "opencv-python-headless", PIL: "pillow", yaml: "pyyaml", sklearn: "scikit-learn", bs4: "beautifulsoup4", dotenv: "python-dotenv", Crypto: "pycryptodome", telegram: "python-telegram-bot", discord: "discord.py", dateutil: "python-dateutil", serial: "pyserial", docx: "python-docx", pptx: "python-pptx", fitz: "pymupdf", jwt: "pyjwt", magic: "python-magic", skimage: "scikit-image", attr: "attrs", git: "gitpython", OpenSSL: "pyopenssl", nacl: "pynacl", usb: "pyusb" };
+const NODE_BUILTIN = new Set(require_builtins());
+function require_builtins() { try { return nodeModuleBuiltins(); } catch { return []; } }
+function nodeModuleBuiltins() { return ["assert", "buffer", "child_process", "cluster", "crypto", "dgram", "dns", "events", "fs", "http", "http2", "https", "module", "net", "os", "path", "perf_hooks", "process", "querystring", "readline", "stream", "string_decoder", "timers", "tls", "tty", "url", "util", "v8", "vm", "worker_threads", "zlib"]; }
+function missingModule(out) {
+  let m = out.match(/Cannot find (?:module|package) '([^']+)'/) || out.match(/ERR_MODULE_NOT_FOUND[^\n]*?(?:package|module) '([^']+)'/);
+  if (m) {
+    const n = m[1];
+    if (/^[./]/.test(n) || n.startsWith("node:") || path.isAbsolute(n)) return null;
+    const pkg = n.startsWith("@") ? n.split("/").slice(0, 2).join("/") : n.split("/")[0];
+    if (NODE_BUILTIN.has(pkg) || !/^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i.test(pkg)) return null;
+    return { kind: "npm", pkg };
+  }
+  m = out.match(/(?:ModuleNotFoundError|ImportError): No module named '([\w.]+)'/);
+  if (m) {
+    const top = m[1].split(".")[0], pkg = PY_PKG[top] || top.replace(/_/g, "-");
+    if (!/^[A-Za-z0-9._-]+$/.test(pkg)) return null;
+    return { kind: "pip", pkg };
+  }
+  return null;
+}
+async function sbRun(c, lang, code, opts = {}) {
+  const job = sbChain.then(async () => {
+    let r = await sbExec(c, lang, code, opts);
+    if (cfg.sandboxAutoInstall === false) return r;
+    const done = [];
+    for (let i = 0; i < 3 && r.code !== 0 && r.code !== -9; i++) {
+      const mm = missingModule(cleanOut(r.out || ""));
+      if (!mm || done.includes(mm.kind + ":" + mm.pkg)) break;
+      done.push(mm.kind + ":" + mm.pkg);
+      // kalau perintah diawali "cd folder && ...", pasang di folder proyek yang sama
+      const cd = typeof code === "string" ? code.match(/^cd ('[^']*'|\S+) && /)?.[1] : null;
+      const cmd = (cd ? `cd ${cd} && ` : "") + (mm.kind === "npm" ? `npm install --no-audit --no-fund ${mm.pkg} 2>&1 | tail -5` : `pip install ${mm.pkg} 2>&1 | tail -5`);
+      const ins = await sbExec(c, "sh", cmd, { guard: false, timeoutSec: 150 });
+      const okInst = ins.code === 0 && !/ERR!|ERROR:|No matching distribution/i.test(ins.out || "");
+      const note = `📦 ${okInst ? "Otomatis memasang" : "Gagal memasang"} ${mm.kind} ${mm.pkg}`;
+      if (!okInst) { r = { ...r, out: note + "\n" + cleanOut(ins.out || "") + "\n\n" + (r.out || "") }; break; }
+      const r2 = await sbExec(c, lang, code, opts);
+      r = { ...r2, out: note + "\n" + (r2.out || ""), files: [...new Set([...(r2.files || []), ...(r.files || [])])] };
+    }
+    return r;
+  });
   sbChain = job.catch(() => {});
   return job;
 }
@@ -2575,7 +2617,7 @@ function parseRun(args, quoted) {
 
 // ---- Agen coding otonom ----
 const AGEN_SYS = () =>
-  `Kamu agen pemrograman otonom dengan akses SANDBOX (Linux, internet bebas, folder kerja milikmu = direktori saat ini). Runtime tersedia: ${["node", "python", "pip", "npm", "bash", "gcc", "php", "git", "curl"].filter((k) => RT[k]).join(", ")}. Lingkungan: ${envLine()}. Kerjakan tugas langkah demi langkah: tulis kode, jalankan, baca hasilnya, perbaiki bila error.\n` +
+  `Kamu agen pemrograman otonom dengan akses SANDBOX (Linux, internet bebas, folder kerja milikmu = direktori saat ini). Runtime tersedia: ${["node", "python", "pip", "npm", "bash", "gcc", "php", "git", "curl"].filter((k) => RT[k]).join(", ")}. Lingkungan: ${envLine()}. Bila ada modul/paket yang belum ada, pasang sendiri dengan npm install <paket> atau pip install <paket> (internet bebas), lalu lanjutkan. Kerjakan tugas langkah demi langkah: tulis kode, jalankan, baca hasilnya, perbaiki bila error.\n` +
   `Format jawaban (satu langkah per balasan, tanpa basa-basi):\nFILE nama.ext\n\`\`\`\nisi file\n\`\`\`\n(boleh beberapa FILE berurutan), lalu opsional:\nRUN\n\`\`\`bash\nperintah atau kode (bash/python/js/php/c)\n\`\`\`\n` +
   `Setelah itu kamu menerima "HASIL ...". Ulangi sampai berhasil. Jika selesai, balas:\nSELESAI: ringkasan singkat bahasa Indonesia\nKIRIM: nama_file (satu per baris, hanya file hasil yang perlu dikirim)\n` +
   `Jika tugas melanjutkan proyek sebelumnya, mulai dengan RUN \`ls\`. Jangan menyentuh file di luar folder kerja.`;
