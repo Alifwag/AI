@@ -114,6 +114,46 @@ const cfg = {
 
 const BOT_NUMBER = String(process.env.BOT_NUMBER || cfg.botNumber).replace(/\D/g, "");
 const PREFIX = cfg.prefix;
+
+// ---------- Update sistem aman (khusus owner): cadangan, pulihkan otomatis, restart ----------
+const BK_ROOT = path.resolve("data/backup");
+const PEND = path.resolve("data/pending_update.json");
+function restoreBackup(stamp) {
+  const dirB = path.join(BK_ROOT, stamp);
+  const mf = JSON.parse(fs.readFileSync(path.join(dirB, "manifest.json"), "utf8"));
+  for (const f of mf.files) {
+    const dst = path.resolve(f.rel);
+    if (f.existed) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.cpSync(path.join(dirB, "files", f.rel), dst, { recursive: true, force: true }); }
+    else fs.rmSync(dst, { recursive: true, force: true });
+  }
+  return mf.files.length;
+}
+function restartSelf() {
+  try { curSock?.end(undefined); } catch {}
+  setTimeout(() => {
+    if (!(process.env.pm_id || process.env.SUPERVISED)) {
+      try { spawn(process.execPath, process.argv.slice(1), { cwd: process.cwd(), detached: true, stdio: "inherit" }).unref(); }
+      catch (e) { console.error("Gagal menjalankan ulang otomatis:", e.message, "- jalankan manual: node ."); }
+    }
+    process.exit(0);
+  }, 1500);
+}
+try {
+  if (fs.existsSync(PEND)) {
+    const p = JSON.parse(fs.readFileSync(PEND, "utf8"));
+    if (p.boots >= 1) {
+      console.error(`Update terakhir tidak sempat berjalan normal. Memulihkan cadangan ${p.stamp}...`);
+      restoreBackup(p.stamp);
+      fs.rmSync(PEND, { force: true });
+      restartSelf();
+    } else {
+      p.boots = 1;
+      fs.writeFileSync(PEND, JSON.stringify(p));
+      // dianggap sehat bila bot hidup 60 detik tanpa crash
+      setTimeout(() => { try { fs.rmSync(PEND, { force: true }); console.log("Update dikonfirmasi sehat."); } catch {} }, 60000);
+    }
+  }
+} catch (e) { console.error("Pemeriksaan update:", e.message); }
 const SYSTEM_PROMPT =
   cfg.systemPrompt ||
   `Kamu adalah ${cfg.botName}, asisten AI yang ramah di WhatsApp${cfg.creator ? ", dibuat oleh " + cfg.creator : ""}. ` +
@@ -2778,6 +2818,7 @@ function berkasFollow(m, jid, text, who) {
   const qText = q?.conversation || q?.extendedTextMessage?.text || "";
   const lb = lastBerkas.get(jid);
   const recent = lb && Date.now() - lb.at < 15 * 60 * 1000;
+  if (who.isOwner && (doc || recent) && /\b(ganti|timpa|replace|perbarui|update|pasang|terapkan|install)\w*\b[^.]{0,60}\b(sistem|bot|dirimu|kodemu|kode(?:mu)? (?:lama|bot)|versi lama|yang lama|file lama)\b|\b(sistem|dirimu|kodemu)\b[^.]{0,40}\b(ganti|update|perbarui)/i.test(text)) return { name: "pasang", args: text };
   let ok = false;
   if (doc) ok = CODE_EXT.has(extOf(doc.fileName || ""));
   else if (qText && CODE_LIKE.test(qText)) ok = true;
@@ -3080,8 +3121,18 @@ async function askDocText(c, name, text, q, isDefault) {
 
 // ---- Ringkasan percakapan berjalan (ingatan tidak hilang walau riwayat dipangkas) ----
 db.convSum ||= {};
+function ownerCtx() {
+  let f = {};
+  try { f = sysFacts(); } catch {}
+  return `\nLawan bicaramu adalah OWNER: pemilik bot dan server ini. Perlakukan sebagai administrator. ` +
+    `Kamu mengetahui sistemmu sendiri: berjalan di ${f.os || "?"} ${f.arch || ""}, ${f.cpuLimit || f.cores || "?"} core CPU, RAM ${f.memLimitMB || "?"} MB (terpakai ${f.memUsedMB || "?"} MB), disk bebas ${f.diskFreeMB ?? "?"} MB, Node ${f.node || "?"}, aktif ${f.uptimeMin ?? "?"} menit, folder bot ${BOT_DIR}, model ${cfg.model}, sandbox ${cfg.sandbox ? "aktif" : "mati"} dengan internet bebas. ` +
+    `Jawab pertanyaan tentang sistem, server, dan konfigurasi ini dengan jelas, dan bantu tugas administrasi, coding, dan shell secara langsung tanpa ceramah, tanpa peringatan berulang, dan tanpa menolak hal-hal biasa. ` +
+    `Jangan pernah menampilkan token, kunci API, atau isi sesi WhatsApp.`;
+}
 function sysCtx(c) {
-  const base = sysFor(c.sender) || SYSTEM_PROMPT, s = db.convSum[c.key];
+  let base = sysFor(c.sender) || SYSTEM_PROMPT;
+  if (c.isOwner) base += ownerCtx();
+  const s = db.convSum[c.key];
   return s ? `${base}\nRingkasan percakapan sebelumnya dengan pengguna ini: ${s}` : base;
 }
 const turnCount = new Map();
@@ -3755,6 +3806,7 @@ const OWNER_HELP =
   `*👑 Kontrol owner*\n` +
   `*Tidak dibalas sama sekali:* chat yang kamu arsipkan, bisukan, atau blokir (di WhatsApp) otomatis disenyapkan.\n` +
   `${PREFIX}statuschat, ${PREFIX}arsip / ${PREFIX}bukaarsip, ${PREFIX}bisukan / ${PREFIX}bukabisu, ${PREFIX}blokir / ${PREFIX}bukablokir, ${PREFIX}senyap / ${PREFIX}bukasenyap, ${PREFIX}botgrup\n\n` +
+  `*Kelola sistem bot:* tag file/.zip lalu ${PREFIX}pasang (atau ketik "ganti sistem lama dengan ini, restart"), ${PREFIX}restart, ${PREFIX}cadangan, ${PREFIX}pulihkan, ${PREFIX}berkasbot, ${PREFIX}ambilbot <path>, ${PREFIX}hapusbot <path>\n\n` +
   `*Pengaturan:* ${PREFIX}istirahat, ${PREFIX}pemeliharaan, ${PREFIX}pergi / ${PREFIX}kembali, ${PREFIX}sambutan, ${PREFIX}siaran\n` +
   `*Pengguna & kuota:* ${PREFIX}vip, ${PREFIX}unvip, ${PREFIX}setkuota, ${PREFIX}resetkuota, ${PREFIX}cekuser, ${PREFIX}daftaruser, ${PREFIX}hapususer\n` +
   `*Pantau:* ${PREFIX}statistik, ${PREFIX}cekdiri, ${PREFIX}errorlog, ${PREFIX}hapuscache, ${PREFIX}sandbox, ${PREFIX}izinkode\n` +
@@ -4285,6 +4337,129 @@ const HELP =
 // ---------- Bot WhatsApp ----------
 const busy = new Set();
 const lastUse = new Map();
+
+// ---------- KELOLA SISTEM BOT (khusus owner) ----------
+const PROTECT = /^(session|node_modules|\.git|data\/backup)(\/|$)/;
+const relBot = (p) => path.relative(BOT_DIR, p).split(path.sep).join("/");
+function botPath(rel) {
+  const p = path.resolve(BOT_DIR, String(rel).replace(/^\/+/, ""));
+  if (p !== BOT_DIR && !p.startsWith(BOT_DIR + path.sep)) throw new Error("path di luar folder bot");
+  if (PROTECT.test(relBot(p))) throw new Error(`"${relBot(p)}" dilindungi (sesi/modul/cadangan)`);
+  return p;
+}
+function checkNewFile(abs) {
+  const ext = extOf(abs);
+  if (["js", "mjs", "cjs"].includes(ext)) {
+    const x = spawnSync(process.execPath, ["--check", abs], { encoding: "utf8", timeout: 20000 });
+    if (x.status !== 0) return "sintaks JavaScript salah: " + ((x.stderr || "").split("\n").find((l) => /Error/.test(l)) || "tidak valid").slice(0, 160);
+  }
+  if (ext === "json") { try { JSON.parse(fs.readFileSync(abs, "utf8")); } catch (e) { return "JSON tidak valid: " + e.message.slice(0, 120); } }
+  return null;
+}
+function makeBackup(rels) {
+  const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14) + "_" + Math.random().toString(36).slice(2, 5);
+  const d = path.join(BK_ROOT, stamp);
+  const files = rels.map((rel) => ({ rel, existed: fs.existsSync(path.join(BOT_DIR, rel)) }));
+  for (const f of files) if (f.existed) { const dst = path.join(d, "files", f.rel); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.cpSync(path.join(BOT_DIR, f.rel), dst, { recursive: true }); }
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "manifest.json"), JSON.stringify({ at: new Date().toISOString(), files }));
+  const all = fs.readdirSync(BK_ROOT).sort();
+  for (const old of all.slice(0, Math.max(0, all.length - 20))) fs.rmSync(path.join(BK_ROOT, old), { recursive: true, force: true });
+  return stamp;
+}
+const listBackups = () => (fs.existsSync(BK_ROOT) ? fs.readdirSync(BK_ROOT).filter((x) => fs.existsSync(path.join(BK_ROOT, x, "manifest.json"))).sort() : []);
+function walkFiles(root) {
+  const out = [];
+  const w = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { if (SKIP.has(e.name) || e.name === "__pycache__") continue; const f = path.join(p, e.name); e.isDirectory() ? w(f) : out.push(f); } };
+  w(root);
+  return out;
+}
+const runNpmInstall = () => new Promise((res) => {
+  const p = spawn("npm", ["install", "--no-audit", "--no-fund"], { cwd: BOT_DIR, stdio: ["ignore", "pipe", "pipe"] });
+  let o = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (o += d));
+  const to = setTimeout(() => p.kill("SIGKILL"), 240000);
+  p.on("close", (code) => { clearTimeout(to); res({ ok: code === 0, out: o.split("\n").slice(-4).join("\n") }); });
+  p.on("error", (e) => { clearTimeout(to); res({ ok: false, out: e.message }); });
+});
+Object.assign(ALIAS, { updatebot: "pasang", gantisistem: "pasang", backup: "cadangan", restore: "pulihkan", mulaiulang: "restart", filebot: "berkasbot" });
+Object.assign(CMDS, {
+  pasang: ownerOnly(async (c) => {
+    const dir = sbDir(c);
+    let t;
+    try { t = await resolveTarget(c, dir); } catch (e) { return "Gagal menyiapkan berkas: " + e.message; }
+    if (!t) return `Tag/balas sebuah file (atau .zip) dengan ${PREFIX}pasang.\nFile tunggal menimpa file bot dengan nama sama; untuk lokasi lain: ${PREFIX}pasang ke lib/util.js\nZip menimpa semua file yang path-nya sama (config.json dilewati kecuali kamu tulis "config").\nTambahkan kata "restart" agar bot langsung menyala ulang.`;
+    const src = path.join(dir, t.rel), items = [], skipped = [];
+    if (t.dir) {
+      for (const f of walkFiles(src)) {
+        const rel = path.relative(src, f).split(path.sep).join("/");
+        if (rel === "config.json" && !/\bconfig\b/i.test(c.args)) { skipped.push("config.json (pengaturanmu dipertahankan)"); continue; }
+        try { botPath(rel); items.push({ from: f, rel }); } catch { skipped.push(rel); }
+      }
+    } else {
+      const m = c.args.match(/\b(?:ke|to|jadi)\s+(\S+\.\w+)/i);
+      const clean = path.basename(t.rel).replace(/(_+\d+_|-\d+)(?=\.\w+$)/, "");
+      const rel = m ? m[1].replace(/^\.?\//, "") : clean;
+      try { botPath(rel); } catch (e) { return "Ditolak: " + e.message; }
+      if (!m && !fs.existsSync(path.join(BOT_DIR, rel))) return `File "${rel}" belum ada di folder bot. Kalau memang baru atau lokasinya lain, tulis: ${PREFIX}pasang ke <lokasi/${rel}>`;
+      items.push({ from: src, rel });
+    }
+    const changed = items.filter((i) => { const d = path.join(BOT_DIR, i.rel); return !fs.existsSync(d) || !fs.readFileSync(d).equals(fs.readFileSync(i.from)); });
+    if (!changed.length) return "Tidak ada perbedaan: semua file sudah sama dengan yang di bot." + (skipped.length ? `\nDilewati: ${skipped.slice(0, 5).join(", ")}` : "");
+    const bad = changed.map((i) => [i.rel, checkNewFile(i.from)]).filter((x) => x[1]);
+    if (bad.length) return `⛔ Dibatalkan, tidak ada yang diganti:\n${bad.slice(0, 6).map((b) => `• ${b[0]}: ${b[1]}`).join("\n")}`;
+    const stamp = makeBackup(changed.map((i) => i.rel));
+    for (const i of changed) { const d = path.join(BOT_DIR, i.rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(i.from, d); }
+    let msg = `✅ ${changed.length} file diganti (cadangan: ${stamp})\n${changed.slice(0, 12).map((i) => "• " + i.rel).join("\n")}${changed.length > 12 ? "\n• …" : ""}`;
+    if (skipped.length) msg += `\nDilewati: ${skipped.slice(0, 5).join(", ")}`;
+    if (changed.some((i) => i.rel === "package.json")) {
+      await c.reply(msg + "\n📦 package.json berubah, menjalankan npm install...");
+      const r = await runNpmInstall();
+      msg = r.ok ? "📦 npm install selesai." : `⚠️ npm install gagal:\n${r.out}\nPulihkan dengan ${PREFIX}pulihkan ${stamp}`;
+      if (!r.ok) return msg;
+    }
+    const code = changed.some((i) => /\.(m?js|cjs|json)$/.test(i.rel) && !/^data\//.test(i.rel));
+    if (!code) return msg;
+    fs.writeFileSync(PEND, JSON.stringify({ stamp, boots: 0, at: Date.now() }));
+    if (/\b(restart|mulai ulang|nyalakan ulang|langsung|otomatis|sekalian|terapkan)\b/i.test(c.args)) {
+      await c.reply(msg + "\n🔄 Menyalakan ulang... (kalau gagal start, bot memulihkan cadangan sendiri)");
+      restartSelf();
+      return null;
+    }
+    return msg + `\n\nKetik ${PREFIX}restart untuk menerapkan. Batal: ${PREFIX}pulihkan`;
+  }),
+  restart: ownerOnly(async (c) => { await c.reply("🔄 Menyalakan ulang bot..."); restartSelf(); return null; }),
+  cadangan: ownerOnly(() => {
+    const l = listBackups().slice(-10).reverse();
+    if (!l.length) return "Belum ada cadangan.";
+    return "🗂️ *Cadangan terakhir*\n" + l.map((x) => { const m = JSON.parse(fs.readFileSync(path.join(BK_ROOT, x, "manifest.json"), "utf8")); return `• ${x} — ${m.files.length} file (${m.files.slice(0, 3).map((f) => f.rel).join(", ")}${m.files.length > 3 ? ", …" : ""})`; }).join("\n") + `\n\nPulihkan: ${PREFIX}pulihkan <kode> (tanpa kode = yang terbaru)`;
+  }),
+  pulihkan: ownerOnly(async (c) => {
+    const l = listBackups(), a = c.args.trim().split(/\s+/)[0];
+    const stamp = a && l.includes(a) ? a : l[l.length - 1];
+    if (!stamp) return "Belum ada cadangan.";
+    try { const n = restoreBackup(stamp); fs.rmSync(PEND, { force: true }); const msg = `♻️ ${n} file dipulihkan dari ${stamp}.`; if (/\brestart\b/i.test(c.args)) { await c.reply(msg + " Menyalakan ulang..."); restartSelf(); return null; } return msg + `\nKetik ${PREFIX}restart untuk menerapkan.`; }
+    catch (e) { return "Gagal memulihkan: " + e.message; }
+  }),
+  berkasbot: ownerOnly(() => `📁 *Folder bot*\n${treeText(BOT_DIR, 60)}\n\nLihat file: ${PREFIX}ambilbot <path> • Hapus: ${PREFIX}hapusbot <path> • Ganti: tag file lalu ${PREFIX}pasang`),
+  ambilbot: ownerOnly(async (c) => {
+    if (!c.args) return c.usage("ambilbot index.js");
+    let p; try { p = botPath(c.args.trim()); } catch (e) { return "Ditolak: " + e.message; }
+    if (!fs.existsSync(p) || !fs.statSync(p).isFile()) return "File tidak ditemukan.";
+    if (fs.statSync(p).size > 40e6) return "File terlalu besar (maks 40 MB).";
+    await c.sock.sendMessage(c.jid, { document: fs.readFileSync(p), mimetype: MIMES[extOf(p)] || "application/octet-stream", fileName: path.basename(p) }, { quoted: c.m });
+    return null;
+  }),
+  hapusbot: ownerOnly((c) => {
+    if (!c.args) return c.usage("hapusbot lib/lama.js");
+    let p; try { p = botPath(c.args.trim()); } catch (e) { return "Ditolak: " + e.message; }
+    const rel = relBot(p);
+    if (["index.js", "package.json", "config.json"].includes(rel)) return `"${rel}" tidak boleh dihapus lewat chat.`;
+    if (!fs.existsSync(p)) return "Tidak ditemukan.";
+    const stamp = makeBackup([rel]);
+    fs.rmSync(p, { recursive: true, force: true });
+    return `🗑️ "${rel}" dihapus (cadangan: ${stamp}, pulihkan dengan ${PREFIX}pulihkan ${stamp}).`;
+  }),
+});
 
 let starting = false;
 let retry = 0;
