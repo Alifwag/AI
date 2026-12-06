@@ -4244,49 +4244,104 @@ const HELP =
 const busy = new Set();
 const lastUse = new Map();
 
-async function start() {
-  const { state, saveCreds } = await useMultiFileAuthState("session");
-  const { version } = await fetchLatestBaileysVersion();
-  const sock = makeWASocket({
-    version,
-    auth: state,
-    logger: pino({ level: "silent" }),
-    browser: Browsers.ubuntu("Chrome"),
-    printQRInTerminal: false,
-  });
-  sockRef = sock;
-  wrapSock(sock);
-  bindChatEvents(sock);
+let starting = false;
+let retry = 0;
+let pairingShown = false;
+let curSock = null;
+let reconnectTimer = null;
 
-  if (!sock.authState.creds.registered) {
-    if (BOT_NUMBER.length < 8) {
+function scheduleStart(ms) {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; start(); }, ms);
+}
+
+async function start() {
+  if (starting) return;
+  starting = true;
+  try {
+    // Matikan socket lama agar tidak ada banyak koneksi paralel
+    if (curSock) {
+      try { curSock.ev.removeAllListeners(); } catch {}
+      try { curSock.end(undefined); } catch {}
+      curSock = null;
+    }
+    const { state, saveCreds } = await useMultiFileAuthState("session");
+    let version;
+    try { ({ version } = await fetchLatestBaileysVersion()); } catch { /* pakai versi bawaan Baileys */ }
+    const sock = makeWASocket({
+      ...(version ? { version } : {}),
+      auth: state,
+      logger: pino({ level: "silent" }),
+      browser: Browsers.ubuntu("Chrome"),
+      printQRInTerminal: false,
+      markOnlineOnConnect: false,
+      syncFullHistory: false,
+      connectTimeoutMs: 60000,
+      keepAliveIntervalMs: 25000,
+      defaultQueryTimeoutMs: 60000,
+      retryRequestDelayMs: 500,
+    });
+    curSock = sock;
+    sockRef = sock;
+    wrapSock(sock);
+    bindChatEvents(sock);
+
+    const needPair = !sock.authState.creds.registered;
+    if (needPair && BOT_NUMBER.length < 8) {
       console.error('Isi "botNumber" di config.json (contoh 628123456789) lalu restart.');
       process.exit(1);
     }
-    setTimeout(async () => {
+    let pairRequested = false;
+    // Minta kode pairing hanya SEKALI per proses, dan hanya saat server WA siap (event qr)
+    const askPairing = async () => {
+      if (!needPair || pairRequested || pairingShown) return;
+      pairRequested = true;
       try {
         const code = await sock.requestPairingCode(BOT_NUMBER);
+        pairingShown = true;
         console.log("KODE PAIRING:", code?.match(/.{1,4}/g)?.join("-") || code);
         console.log("WhatsApp > Perangkat tertaut > Tautkan dengan nomor telepon");
+        console.log("Masukkan kode di atas sekarang (jangan restart bot sampai selesai).");
       } catch (e) {
-        console.error("Gagal minta kode pairing:", e.message);
+        pairRequested = false;
+        console.error("Gagal minta kode pairing:", e.message, "- akan dicoba lagi pada sambungan berikutnya");
       }
-    }, 3000);
-  }
+    };
 
-  sock.ev.on("creds.update", saveCreds);
-  sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
-    if (connection === "open") {
-      console.log("Bot WhatsApp terhubung.");
-      syncBlocklist(sock);
-      if (!armed) { armed = true; db.reminders.forEach(schedule); }
-    }
-    if (connection === "close") {
-      const code = lastDisconnect?.error?.output?.statusCode;
-      if (code === DisconnectReason.loggedOut) console.log("Sesi keluar. Hapus folder 'session' lalu restart server.");
-      else setTimeout(start, 3000);
-    }
-  });
+    sock.ev.on("creds.update", saveCreds);
+    sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
+      if (qr) askPairing();
+      if (connection === "open") {
+        retry = 0;
+        pairingShown = false;
+        console.log("Bot WhatsApp terhubung.");
+        syncBlocklist(sock);
+        if (!armed) { armed = true; db.reminders.forEach(schedule); }
+      }
+      if (connection === "close") {
+        const code = lastDisconnect?.error?.output?.statusCode;
+        const reason = lastDisconnect?.error?.message || "";
+        if (code === DisconnectReason.loggedOut) {
+          console.log("Sesi keluar. Hapus folder 'session' lalu restart server.");
+          return;
+        }
+        if (code === DisconnectReason.connectionReplaced) {
+          console.log("Sesi dipakai di tempat lain (connectionReplaced). Pastikan hanya 1 proses bot yang jalan. Berhenti.");
+          return;
+        }
+        // 515 = restartRequired: normal setelah pairing berhasil, sambung ulang segera
+        if (code === DisconnectReason.restartRequired) {
+          console.log("Menyambung ulang setelah pairing...");
+          pairingShown = false;
+          scheduleStart(500);
+          return;
+        }
+        retry++;
+        const wait = Math.min(60000, 2000 * 2 ** Math.min(retry, 5)); // 4s,8s,16s,32s,60s
+        console.log(`Koneksi terputus (kode ${code ?? "?"}${reason ? ", " + reason : ""}). Coba lagi dalam ${Math.round(wait / 1000)} dtk...`);
+        scheduleStart(wait);
+      }
+    });
   sock.ev.on("call", async (calls) => {
     if (!cfg.rejectCalls) return;
     for (const cl of calls) {
@@ -4299,6 +4354,13 @@ async function start() {
     if (type !== "notify") return;
     for (const m of messages) als.run({ bypass: false }, () => handle(sock, m).catch((e) => console.error(e)));
   });
+  } catch (e) {
+    console.error("Gagal memulai koneksi:", e.message);
+    retry++;
+    scheduleStart(Math.min(60000, 2000 * 2 ** Math.min(retry, 5)));
+  } finally {
+    starting = false;
+  }
 }
 
 async function handle(sock, m) {
