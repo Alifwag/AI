@@ -1,0 +1,10 @@
+node_modules/
+session/
+data/
+pengguna/
+models/
+logs/
+tmp/
+.stop
+# config.json berisi token/kunci: jangan di-commit ke repo publik!
+config.json

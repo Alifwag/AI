@@ -1,0 +1,34 @@
+{
+  "name": "ai-wa-ptero",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.0",
+    "pino": "^9.0.0",
+    "fflate": "^0.8.2",
+    "unpdf": "^0.12.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "optionalDependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@huggingface/transformers": "^3.0.0",
+    "tesseract.js": "^5.0.0",
+    "docx": "^9.0.0",
+    "pdfkit": "^0.15.0",
+    "exceljs": "^4.4.0",
+    "pptxgenjs": "^3.12.0",
+    "@resvg/resvg-js": "^2.6.0",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "node-llama-cpp": "^3.0.0",
+    "jimp": "^0.22.12"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "supervisor": "bash run.sh",
+    "test": "node --test --test-timeout=60000 ai/test/units.test.js ai/test/brain.test.js ai/test/audit.test.js"
+  }
+}

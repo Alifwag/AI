@@ -1,0 +1,18 @@
+services:
+  wa-ai-bot:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 25s
+    # Ollama berjalan di HOST (service systemd, 127.0.0.1:11434). Dari container bridge, 127.0.0.1 = container itu sendiri,
+    # jadi Ollama tidak terjangkau. Pakai jaringan host (khusus Linux). Tidak ada port yang dipublikasikan;
+    # API internal bot tetap hanya bind 127.0.0.1:8787 di host.
+    network_mode: host
+    volumes:
+      - ./session:/app/session
+      - ./data:/app/data
+      - ./pengguna:/app/pengguna
+      - ./models:/app/models
+      - ./logs:/app/logs
+      - ./config.json:/app/config.json
+    # Opsional (disarankan di VPS 8 GiB): batasi memori container bot.
+    # mem_limit: 2g

@@ -1,0 +1,21 @@
+# Salin ke /etc/systemd/system/wa-ai-bot.service lalu: sudo systemctl daemon-reload && sudo systemctl enable --now wa-ai-bot
+# Sesuaikan WorkingDirectory, User, dan lokasi node (which node).
+[Unit]
+Description=WhatsApp AI Bot
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bot
+WorkingDirectory=/opt/wa-ai-bot
+ExecStart=/usr/bin/node index.js
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+KillSignal=SIGTERM
+TimeoutStopSec=25
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

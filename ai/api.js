@@ -1,0 +1,91 @@
+// API internal: hanya loopback, wajib token, rate limit, batas ukuran. Tidak membuka koneksi WhatsApp.
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+
+const LOCAL_ADDR = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+function loadToken(cfg, dataDir) {
+  const env = String(process.env.AI_API_TOKEN || "").trim();
+  if (env.length >= 16) return env;
+  if (String(cfg.token || "").length >= 16) return String(cfg.token);
+  const file = path.join(dataDir, "ai-api-token");
+  try { const t = fs.readFileSync(file, "utf8").trim(); if (t.length >= 32) return t; } catch {}
+  const t = crypto.randomBytes(24).toString("hex");
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(file, t + "\n", { mode: 0o600 });
+  return t;
+}
+const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const clean = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
+
+export function createApi({ brain, cfg, maxInputChars = 2000, dataDir = "data", log = console }) {
+  const token = loadToken(cfg, dataDir);
+  const hits = [], bad = [];
+  const send = (res, code, obj) => {
+    const b = JSON.stringify(obj);
+    res.writeHead(code, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(b), "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    res.end(b);
+  };
+  const fail = (res, code, status) => send(res, code, { ok: false, status });
+
+  async function readBody(req) {
+    const chunks = []; let n = 0;
+    for await (const ch of req) { n += ch.length; if (n > cfg.maxBodyBytes) throw Object.assign(new Error("big"), { code: "BIG" }); chunks.push(ch); }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (!LOCAL_ADDR.has(req.socket.remoteAddress)) return fail(res, 403, "forbidden");
+      const host = String(req.headers.host || "").toLowerCase();
+      if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)) return fail(res, 403, "forbidden");
+      const auth = String(req.headers.authorization || "");
+      const given = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : String(req.headers["x-api-key"] || "");
+      const t0 = Date.now();
+      while (bad.length && t0 - bad[0] > 60000) bad.shift();
+      if (bad.length >= 10) return fail(res, 429, "rate_limited"); // cegah tebak token
+      if (!given || !safeEq(given, token)) { bad.push(t0); return fail(res, 401, "unauthorized"); }
+
+      const now = Date.now();
+      while (hits.length && now - hits[0] > 60000) hits.shift();
+      if (hits.length >= cfg.ratePerMin) return fail(res, 429, "rate_limited");
+      hits.push(now);
+
+      const url = new URL(req.url, "http://localhost");
+      if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, status: "ok", ...(await brain.health()) });
+      if (req.method === "GET" && url.pathname === "/models") return send(res, 200, { ok: true, status: "ok", ...(await brain.models()) });
+      if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, { ok: true, status: "ok", ...brain.stats() });
+
+      if (req.method === "POST" && url.pathname === "/chat") {
+        if (!String(req.headers["content-type"] || "").toLowerCase().startsWith("application/json")) return fail(res, 415, "unsupported_media_type");
+        let body;
+        try { body = JSON.parse(await readBody(req)); } catch (e) { return fail(res, e.code === "BIG" ? 413 : 400, e.code === "BIG" ? "too_large" : "bad_json"); }
+        if (!body || typeof body.message !== "string") return fail(res, 400, "bad_request");
+        const message = clean(body.message);
+        if (!message) return fail(res, 400, "empty_message");
+        if (message.length > maxInputChars) return fail(res, 413, "message_too_long");
+        const user = body.user === undefined ? "default" : String(body.user);
+        if (!/^[\w.@:-]{1,64}$/.test(user)) return fail(res, 400, "bad_user");
+        const role = ["light", "main", "coder"].includes(body.role) ? body.role : undefined;
+        const t0 = Date.now();
+        try {
+          const r = await brain.chat(message, { user, reset: body.reset === true, role });
+          return send(res, 200, { ok: true, status: "ok", answer: r.text, model: r.model, role: r.role, intent: r.intent, durationMs: Date.now() - t0 });
+        } catch (e) {
+          if (e?.code === "BUSY") return fail(res, 429, "busy");
+          if (e?.code === "UNAVAILABLE") return fail(res, 503, "unavailable");
+          return fail(res, 500, "error");
+        }
+      }
+      return fail(res, 404, "not_found");
+    } catch { try { fail(res, 500, "error"); } catch {} }
+  });
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+  server.keepAliveTimeout = 5000;
+  server.on("error", (e) => log.error?.(`[ai] API internal gagal start (${e.code || "error"})`));
+  server.listen(cfg.port, cfg.host, () => log.log?.(`[ai] API internal: http://${cfg.host}:${cfg.port} (token di ${path.join(dataDir, "ai-api-token")} atau AI_API_TOKEN)`));
+  return { server, token };
+}
