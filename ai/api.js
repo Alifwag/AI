@@ -54,7 +54,7 @@ export function createApi({ brain, cfg, maxInputChars = 2000, dataDir = "data", 
       hits.push(now);
 
       const url = new URL(req.url, "http://localhost");
-      if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, status: "ok", ...(await brain.health()) });
+      if (req.method === "GET" && url.pathname === "/health") { const h = await brain.health(); return send(res, 200, { ...h, status: h.ok ? "ok" : "degraded" }); }
       if (req.method === "GET" && url.pathname === "/models") return send(res, 200, { ok: true, status: "ok", ...(await brain.models()) });
       if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, { ok: true, status: "ok", ...brain.stats() });
 

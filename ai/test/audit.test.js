@@ -146,3 +146,63 @@ test("history()/remember(): sinkron dua arah untuk jalur lama", async () => {
   assert.ok(fake.st.calls.at(-1).body.messages.some((m) => m.content === "jawaban cloud"));
   fake.close();
 });
+
+test("thinking: blok lengkap, tak tertutup, dan field thinking native tidak bocor; kosong -> fallback", async () => {
+  const fake = await startFake(); const b = mk(fake, { retries: 0 });
+  fake.st.reply = () => ({ role: "assistant", thinking: "RAHASIA-PIKIRAN", content: "<think>pikir dulu</think>Jawaban akhir" });
+  let r = await b.ask("u", "apa ibu kota Prancis"); assert.equal(r.text, "Jawaban akhir");
+  fake.st.reply = () => ({ role: "assistant", content: "Jawaban awal <think>terpotong tanpa penutup" });
+  r = await b.ask("u2", "apa ibu kota Jepang"); assert.ok(!r.text.includes("think") && !r.text.includes("terpotong"), "think tak tertutup tidak boleh bocor: " + r.text);
+  fake.st.reply = (j) => (j.model === "qwen3.5:4b" ? { role: "assistant", content: "<think>hanya pikiran</think>" } : { role: "assistant", content: "dari model cadangan" });
+  r = await b.ask("u3", "apa ibu kota Mesir"); assert.equal(r.text, "dari model cadangan"); // isi kosong setelah strip = gagal -> fallback
+  const sent = JSON.stringify(fake.st.calls); assert.ok(!sent.includes("RAHASIA-PIKIRAN"));
+  fake.close();
+});
+
+test("think:false dikirim untuk qwen3.5 (native /api/chat), tidak untuk qwen2.5-coder", async () => {
+  const fake = await startFake(); const b = mk(fake);
+  await b.ask("u", "halo"); await b.ask("u", "apa ibu kota Prancis"); await b.ask("u", "knp error trus");
+  for (const c of fake.st.calls) {
+    if (c.model.startsWith("qwen3.5")) assert.equal(c.body.think, false, c.model);
+    else assert.equal("think" in c.body, false, c.model);
+  }
+  fake.close();
+});
+
+test("port default API = 8788 (8787 milik VPSCC) dan hanya loopback", async () => {
+  const { resolveConfig } = await import("../config.js");
+  const c = resolveConfig({}); assert.equal(c.api.port, 8788); assert.equal(c.api.host, "127.0.0.1");
+  const cfgFile = JSON.parse(fs.readFileSync(new URL("../../config.json", import.meta.url), "utf8"));
+  assert.equal(cfgFile.ai.api.port, 8788);
+});
+
+test("port dipakai proses lain (mis. VPSCC): API gagal start dengan log, bot tidak crash dan port lain utuh", async () => {
+  const squatter = http.createServer((q, r) => r.end("vpscc")); await new Promise((r) => squatter.listen(18795, "127.0.0.1", r));
+  const logs = []; const fake = await startFake();
+  const b = createBrain({ cfg: { ai: { baseUrl: fake.url, api: { port: 18795 } } }, dataDir: tmp(), log: { error: (x) => logs.push(x), log() {} } });
+  b.startApi(); await new Promise((r) => setTimeout(r, 200));
+  assert.ok(logs.some((l) => /gagal start/.test(l)), "kegagalan dilog");
+  const body = await new Promise((res) => http.get({ host: "127.0.0.1", port: 18795, path: "/" }, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => res(s)); }));
+  assert.equal(body, "vpscc", "pemilik asli port tidak terganggu");
+  assert.ok(await b.ask("u", "halo")); // AI tetap jalan tanpa API
+  squatter.close(); fake.close();
+});
+
+test("AI dinonaktifkan (ai.enabled=false): semua metode aman, ask() null, tidak ada listener", async () => {
+  const b = createBrain({ cfg: { ai: { enabled: false } }, dataDir: tmp(), log: quiet });
+  assert.equal(b.enabled, false); assert.equal(await b.ask("u", "halo"), null);
+  assert.equal(b.startApi(), null); b.remember("k", "a", "b"); assert.equal(b.has("k"), false); assert.deepEqual(b.history("k"), []);
+  assert.equal(b.clear("k"), false); assert.equal(b.clearMatching("12345"), 0); assert.equal(b.busy(), false); b.flush(); b.stopApi();
+  await assert.rejects(b.chat("x"), /UNAVAILABLE/);
+  const nonLocal = createBrain({ cfg: { ai: { baseUrl: "http://10.1.2.3:11434/v1" } }, dataDir: tmp(), log: quiet });
+  assert.equal(nonLocal.enabled, false); // Ollama non-lokal ditolak
+});
+
+test("/health konsisten: Ollama mati -> ok:false & status:degraded (bukan 'ok'), tetap 200 & butuh token", async () => {
+  const fake = await startFake(); const url = fake.url; fake.close(); await new Promise((r) => setTimeout(r, 50));
+  const b = createBrain({ cfg: { ai: { baseUrl: url, retries: 0, api: { port: 18797 } } }, dataDir: tmp(), log: quiet });
+  const api = b.startApi(); await new Promise((r) => setTimeout(r, 100));
+  const j = await new Promise((res) => http.get({ host: "127.0.0.1", port: 18797, path: "/health", headers: { authorization: "Bearer " + api.token } }, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => res({ c: r.statusCode, j: JSON.parse(s) })); }));
+  assert.equal(j.c, 200); assert.equal(j.j.ok, false); assert.equal(j.j.status, "degraded"); assert.equal(j.j.ollama, "down");
+  b.stopApi();
+});

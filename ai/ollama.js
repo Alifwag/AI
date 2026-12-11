@@ -11,7 +11,11 @@ const mapErr = (e) => {
   return new OllamaError("down", e?.cause?.code || e?.message || "fetch failed");
 };
 
-export const stripThink = (t) => String(t || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
+export const stripThink = (t) => String(t || "")
+  .replace(/<think>[\s\S]*?<\/think>/gi, "") // blok lengkap
+  .replace(/^[\s\S]*?<\/think>/i, "")       // hanya tag penutup (pembuka dipotong)
+  .replace(/<think>[\s\S]*$/i, "")           // tak tertutup (terpotong batas token) -> jangan bocor
+  .trim();
 
 export class OllamaClient {
   constructor({ baseUrl, keepAlive = "10m", numCtx = 4096 }) {

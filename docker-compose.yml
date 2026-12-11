@@ -5,7 +5,7 @@ services:
     stop_grace_period: 25s
     # Ollama berjalan di HOST (service systemd, 127.0.0.1:11434). Dari container bridge, 127.0.0.1 = container itu sendiri,
     # jadi Ollama tidak terjangkau. Pakai jaringan host (khusus Linux). Tidak ada port yang dipublikasikan;
-    # API internal bot tetap hanya bind 127.0.0.1:8787 di host.
+    # API internal bot tetap hanya bind 127.0.0.1:8788 di host.
     network_mode: host
     volumes:
       - ./session:/app/session

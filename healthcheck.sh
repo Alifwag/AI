@@ -2,7 +2,7 @@
 # Pemeriksaan kesehatan (HANYA MEMBACA, tidak mengubah apa pun). Jalankan di folder bot: bash healthcheck.sh
 # Opsional: BOT_DIR, DATA_DIR, OLLAMA_API, AI_API_URL, AI_API_TOKEN.
 DIR="${BOT_DIR:-$(cd "$(dirname "$0")" && pwd)}"; DATA="${DATA_DIR:-$DIR/data}"
-OLLAMA_API="${OLLAMA_API:-http://127.0.0.1:11434}"; API_URL="${AI_API_URL:-http://127.0.0.1:8787}"
+OLLAMA_API="${OLLAMA_API:-http://127.0.0.1:11434}"; API_URL="${AI_API_URL:-http://127.0.0.1:8788}"
 MODELS=(qwen3.5:4b qwen3.5:0.8b qwen2.5-coder:3b)
 OK=0; WARN=0; FAIL=0
 ok()  { echo "  [OK]    $*"; OK=$((OK+1)); }
@@ -63,7 +63,12 @@ if [ -z "$TOKEN" ]; then wr "token API tidak ditemukan (bot belum pernah jalan?)
     C="$(curl -s -o /dev/null -w '%{http_code}' --max-time 4 "$API_URL/health")"; [ "$C" = "401" ] && ok "tanpa token ditolak (401)" || bad "tanpa token mengembalikan HTTP $C (seharusnya 401)"
   else bad "API internal tidak merespons di $API_URL (bot jalan? ai.api.enabled?)"; fi
 fi
-if has ss; then A="$(ss -ltn 2>/dev/null | awk '$4 ~ /:8787$/{print $4}')"; if [ -z "$A" ]; then inf "tidak ada listener :8787"; elif echo "$A" | grep -qvE '^(127\.0\.0\.1|\[::1\]):8787$'; then bad "API terbuka bukan-lokal: $A"; else ok "API hanya lokal ($A)"; fi; fi
+if has ss; then A="$(ss -ltn 2>/dev/null | awk '$4 ~ /:8788$/{print $4}')"; if [ -z "$A" ]; then inf "tidak ada listener :8788"; elif echo "$A" | grep -qvE '^(127\.0\.0\.1|\[::1\]):8788$'; then bad "API terbuka bukan-lokal: $A"; else ok "API hanya lokal ($A)"; fi
+  O88="$(ss -ltnp 2>/dev/null | awk '$4 ~ /:8788$/' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)"
+  if [ -n "$O88" ]; then case " $PIDS " in *" $O88 "*) ok "port 8788 dimiliki proses bot (PID $O88)";; *) bad "port 8788 dimiliki PID $O88 yang BUKAN proses bot";; esac; fi
+  O87="$(ss -ltnp 2>/dev/null | awk '$4 ~ /:8787$/' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)"
+  if [ -n "$O87" ]; then case " $PIDS " in *" $O87 "*) bad "bot memakai port 8787 (milik VPSCC)!";; *) inf "port 8787 dimiliki PID $O87 (bukan bot) — biarkan";; esac; fi
+fi
 
 sec "WhatsApp (Baileys)"
 [ -f "$DIR/session/creds.json" ] && ok "session/creds.json ada (sudah pairing)" || wr "session/creds.json belum ada (belum pairing)"

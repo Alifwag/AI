@@ -13,12 +13,12 @@ Jika Ollama mati / model gagal, `ask()` mengembalikan `null` dan jalur lama (clo
 
 Rantai fallback bila model tidak terpasang/gagal: light→main→coder, main→coder→light, coder→main→light.
 
-## API internal (127.0.0.1:8787, wajib token)
+## API internal (127.0.0.1:8788, wajib token)
 Token: env `AI_API_TOKEN`, atau `ai.api.token`, atau dibuat otomatis di `data/ai-api-token` (mode 600).
 ```
-curl -H "Authorization: Bearer $(cat data/ai-api-token)" http://127.0.0.1:8787/health
+curl -H "Authorization: Bearer $(cat data/ai-api-token)" http://127.0.0.1:8788/health
 curl -H "Authorization: Bearer $(cat data/ai-api-token)" -H 'content-type: application/json' \
-     -d '{"message":"gmn cra install node?","user":"tes"}' http://127.0.0.1:8787/chat
+     -d '{"message":"gmn cra install node?","user":"tes"}' http://127.0.0.1:8788/chat
 ```
 Endpoint: `POST /chat`, `GET /health`, `GET /models`, `GET /stats`.
 

@@ -21,7 +21,7 @@ export const DEFAULTS = {
   downSec: 45, // jeda sebelum model/Ollama yang gagal dicoba lagi
   memory: { file: "ai-memory.json", maxChats: 300, maxMessages: 24, maxMessageChars: 1200, maxBytes: 2097152, ttlDays: 30 },
   correct: { enabled: true, useModel: false },
-  api: { enabled: true, host: "127.0.0.1", port: 8787, token: "", ratePerMin: 30, maxBodyBytes: 16384 },
+  api: { enabled: true, host: "127.0.0.1", port: 8788, token: "", ratePerMin: 30, maxBodyBytes: 16384 },
 };
 
 export function isLoopbackUrl(u) {
@@ -55,7 +55,7 @@ export function resolveConfig(user = {}) {
   c.ollamaLocal = isLoopbackUrl(c.baseUrl);
   if (!c.ollamaLocal) c.enabled = false;
   if (!LOOPBACK.has(String(c.api.host))) c.api.host = "127.0.0.1";
-  c.api.port = num(c.api.port, 8787, 1024, 65535);
+  c.api.port = num(c.api.port, 8788, 1024, 65535);
   c.api.ratePerMin = num(c.api.ratePerMin, 30, 1, 600);
   c.api.maxBodyBytes = num(c.api.maxBodyBytes, 16384, 1024, 262144);
   return c;

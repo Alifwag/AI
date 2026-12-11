@@ -52,13 +52,13 @@ ls -la /opt/wa-ai-bot/data/ai-api-token /opt/wa-ai-bot/data/ai-memory.json   # i
 ```bash
 cd /opt/wa-ai-bot
 TOKEN=$(cat data/ai-api-token)            # jangan tempel token ke chat/log publik
-ss -ltn | grep 8787                       # harus 127.0.0.1:8787
-curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/health
-curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/models
-curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/stats
+ss -ltn | grep 8788                       # harus 127.0.0.1:8788
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/health
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/models
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/stats
 curl -s -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-     -d '{"message":"gmn cra install node?","user":"cek"}' http://127.0.0.1:8787/chat
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8787/health     # tanpa token → 401
+     -d '{"message":"gmn cra install node?","user":"cek"}' http://127.0.0.1:8788/chat
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8788/health     # tanpa token → 401
 ```
 `/chat` mengembalikan `answer`, `model`, `role`, `durationMs`, `status`. `/models` menampilkan ketersediaan tiap model (`deep` = dilewati). `/stats` memuat jumlah permintaan, fallback, `tooLarge`, antrean, ukuran memori.
 
@@ -94,4 +94,4 @@ Cek di log/`/stats` bahwa model yang dipakai sesuai (chat umum → `qwen3.5:4b`,
 | Model termuat | 0–1 | 2 | — |
 | Disk bebas | > 3 GB | 1–3 GB | < 1 GB |
 | Proses bot | 1 | — | 0 atau > 1 |
-| Port 11434 / 8787 | `127.0.0.1` | — | `0.0.0.0` / `*` |
+| Port 11434 / 8788 | `127.0.0.1` | — | `0.0.0.0` / `*` |

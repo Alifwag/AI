@@ -1,21 +1,24 @@
-# Salin ke /etc/systemd/system/wa-ai-bot.service lalu: sudo systemctl daemon-reload && sudo systemctl enable --now wa-ai-bot
-# Sesuaikan WorkingDirectory, User, dan lokasi node (which node).
+# VPS ini: user u0_a342, project /data/home/AI, node /usr/local/bin/node.
+# Pasang: sudo cp wa-ai-bot.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now wa-ai-bot
+# Ollama = service terpisah (ollama.service). Jangan jalankan bot ini bersamaan dengan PM2 / run.sh.
 [Unit]
-Description=WhatsApp AI Bot
+Description=WhatsApp AI Bot (Baileys + Ollama)
 After=network-online.target ollama.service
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-User=bot
-WorkingDirectory=/opt/wa-ai-bot
-ExecStart=/usr/bin/node index.js
+User=u0_a342
+WorkingDirectory=/data/home/AI
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/node /data/home/AI/index.js
 Restart=always
 RestartSec=5
-StartLimitIntervalSec=0
+UMask=0077
 KillSignal=SIGTERM
-TimeoutStopSec=25
-Environment=NODE_ENV=production
+TimeoutStopSec=30
+SyslogIdentifier=wa-ai-bot
 
 [Install]
 WantedBy=multi-user.target

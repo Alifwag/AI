@@ -2,7 +2,7 @@
 
 Target: Debian 13, 4 vCPU, 8 GiB RAM, 20 GiB disk, tanpa GPU. Satu bot WhatsApp (Baileys) + satu mesin AI lokal (Ollama, **service terpisah**).
 
-> **Status pengujian.** Yang sudah diuji: syntax, 28 test otomatis (memakai Ollama *palsu*), start `index.js` asli, persistensi data lewat restart, `install-ollama.sh` dengan perintah *stub*, dan `healthcheck.sh` terhadap Ollama palsu.
+> **Status pengujian.** Yang sudah diuji: syntax, 34 test otomatis (memakai Ollama *palsu*), start `index.js` asli, persistensi data lewat restart, `install-ollama.sh` dengan perintah *stub*, dan `healthcheck.sh` terhadap Ollama palsu.
 > **Belum pernah diuji:** Ollama asli, model asli, koneksi WhatsApp/Baileys aktif, Docker build, VPS Debian 13 sungguhan. Lakukan langkah 8–10 dan `HEALTHCHECK.md` untuk membuktikannya di server Anda.
 
 ## 0. Gambaran & kebutuhan sumber daya
@@ -10,7 +10,7 @@ Target: Debian 13, 4 vCPU, 8 GiB RAM, 20 GiB disk, tanpa GPU. Satu bot WhatsApp 
 ```
 WhatsApp ⇄ Baileys (index.js, 1 proses) ──▶ ai/ (router, koreksi typo, memori JSON, antrean)
                                               └─▶ Ollama 127.0.0.1:11434 (service systemd terpisah, 1 model aktif)
-API internal AI: 127.0.0.1:8787 (wajib token)   Bot TIDAK pernah menjalankan Ollama sendiri.
+API internal AI: 127.0.0.1:8788 (wajib token)   Bot TIDAK pernah menjalankan Ollama sendiri.
 ```
 
 | Model (tag) | Ukuran unduhan | Peran |
@@ -46,7 +46,7 @@ apt-get update && apt-get -y upgrade
 timedatectl set-timezone Asia/Jakarta            # opsional
 adduser --disabled-password --gecos "" bot       # user khusus bot
 ```
-Firewall: **tidak ada port masuk yang perlu dibuka** selain SSH. Ollama (11434) dan API bot (8787) hanya `127.0.0.1`. Skrip ini tidak mengubah firewall.
+Firewall: **tidak ada port masuk yang perlu dibuka** selain SSH. Ollama (11434) dan API bot (8788) hanya `127.0.0.1`. Skrip ini tidak mengubah firewall.
 
 Swap (opsional, mengurangi risiko OOM; memakan disk 2 GB): `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab`
 
@@ -97,7 +97,7 @@ Edit minimal (nomor tanpa `+`):
 - `"ownerNumber": "62..."` — nomor Anda (hak owner).
 - `"model": "off"` — **jangan diubah**; Ollama adalah mesin lokal (model GGUF lama akan memuat model kedua di RAM).
 - `"sandboxMemMB": 1000` — disarankan (lihat RAM di atas).
-- Blok `"ai"` sudah berisi tag model, API (`127.0.0.1:8787`), memori. Biarkan default dulu.
+- Blok `"ai"` sudah berisi tag model, API (`127.0.0.1:8788`), memori. Biarkan default dulu.
 - Kunci cloud (`geminiKey`, `groqKey`, …) opsional: dipakai sebagai cadangan bila Ollama gagal, dan untuk pencarian web `.cari`.
 
 ```bash
@@ -107,7 +107,7 @@ chmod 600 /opt/wa-ai-bot/config.json && chown bot:bot /opt/wa-ai-bot/config.json
 ## 7. Jalankan test
 
 ```bash
-su - bot -c 'cd /opt/wa-ai-bot && npm test'      # harapan: 28 lulus (± 15–60 detik)
+su - bot -c 'cd /opt/wa-ai-bot && npm test'      # harapan: 34 lulus (± 15–60 detik)
 ```
 Test memakai Ollama *palsu*; ini membuktikan logika, bukan kualitas model asli.
 
@@ -172,7 +172,7 @@ Pembaruan: ekstrak zip baru **tanpa** menimpa `config.json`, `session/`, `data/`
 | `model ... not found` | Jalankan `bash install-ollama.sh` ulang atau `ollama pull <tag>`; bot otomatis memakai model lain yang ada. |
 | RAM habis / proses ter-kill | Aktifkan swap (langkah 1), turunkan `sandboxMemMB`, pastikan hanya satu proses bot (`healthcheck.sh`). |
 | `Sesi keluar` | Hapus folder `session/`, pairing ulang (langkah 8). |
-| Port 8787 sudah dipakai | Ubah `ai.api.port` di `config.json`. |
+| Port 8788 sudah dipakai | Ubah `ai.api.port` di `config.json`. |
 
 ## 13. Risiko yang tersisa
 - Kualitas bahasa Indonesia model 0.8B belum teruji; hanya dipakai untuk sapaan/koreksi kalimat.
