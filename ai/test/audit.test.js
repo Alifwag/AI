@@ -133,7 +133,11 @@ test("kompatibilitas config lama: tanpa blok ai / nilai aneh tidak crash", async
     assert.equal(typeof b.ask, "function");
   }
   // Ollama tidak jalan + tanpa konfigurasi -> null cepat, bukan error ke pengguna
-  const b = createBrain({ cfg: {}, dataDir: tmp(), log: quiet });
+  const b = createBrain({
+  cfg: { ai: { baseUrl: "http://127.0.0.1:1/v1", retries: 0 } },
+  dataDir: tmp(),
+  log: quiet
+});
   assert.equal(await b.ask("u", "halo"), null);
   fake.close();
 });
