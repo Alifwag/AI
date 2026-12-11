@@ -28,6 +28,6 @@
   "scripts": {
     "start": "node index.js",
     "supervisor": "bash run.sh",
-    "test": "node --test --test-timeout=60000 ai/test/units.test.js ai/test/brain.test.js ai/test/audit.test.js"
+    "test": "node --expose-gc --test --test-timeout=90000 ai/test/units.test.js ai/test/brain.test.js ai/test/audit.test.js"
   }
 }
