@@ -15,7 +15,7 @@ export const DEFAULTS = {
   retries: 1,
   keepAlive: "10m",
   queueMax: 6,
-  maxInputChars: 2000, // batas pesan chat pengguna (bukan prompt internal stateless)
+  maxInputChars: 4000, // batas pesan chat pengguna (bukan prompt internal stateless)
   historyMessages: 8,
   historyChars: 3000,
   downSec: 45, // jeda sebelum model/Ollama yang gagal dicoba lagi
@@ -47,7 +47,7 @@ export function resolveConfig(user = {}) {
   c.timeoutSec = num(c.timeoutSec, 240, 5, 900);
   c.retries = num(c.retries, 1, 0, 3);
   c.queueMax = num(c.queueMax, 6, 1, 50);
-  c.maxInputChars = num(c.maxInputChars, 2000, 100, 8000);
+  c.maxInputChars = num(c.maxInputChars, 4000, 100, 8000);
   c.historyMessages = num(c.historyMessages, 8, 0, 40);
   c.historyChars = num(c.historyChars, 3000, 0, 12000);
   c.downSec = num(c.downSec, 45, 5, 600);

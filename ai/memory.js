@@ -2,6 +2,7 @@
 // pesan asli disimpan (versi terkoreksi hanya sebagai tambahan), informasi sensitif disamarkan.
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "../logger.js";
 
 const RULES = [
   [/\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}\b/g, "[kunci]"],
@@ -39,7 +40,8 @@ export class ChatMemory {
         this.prune();
         return;
       } catch (e) {
-        try { fs.renameSync(f, f + ".corrupt-" + Date.now()); } catch {}
+        logger.warn("MEMORY", "Berkas memori AI rusak/tidak terbaca; dipindah & dimulai dari kosong", { err: e, file: path.basename(f), code: "MEMORY_CORRUPT", action: "Berkas asli disimpan sebagai .corrupt-<waktu>; cek .bak." });
+        try { fs.renameSync(f, f + ".corrupt-" + Date.now()); } catch (e2) { logger.warn("MEMORY", "Gagal memindahkan berkas rusak", { err: e2 }); }
       }
     }
   }
@@ -147,7 +149,7 @@ export class ChatMemory {
       await fs.promises.writeFile(tmp, data, { mode: 0o600 });
       try { await fs.promises.copyFile(this.file, this.file + ".bak"); } catch {}
       await fs.promises.rename(tmp, this.file);
-    } catch (e) { this.dirty = true; } finally { this.saving = false; }
+    } catch (e) { this.dirty = true; logger.warn("MEMORY", "Gagal menyimpan memori AI (akan dicoba lagi)", { err: e, code: "MEMORY_SAVE_FAILED" }); } finally { this.saving = false; }
   }
   /** Simpan sinkron (dipanggil saat shutdown). */
   flush() {
@@ -161,6 +163,6 @@ export class ChatMemory {
       try { fs.copyFileSync(this.file, this.file + ".bak"); } catch {}
       fs.renameSync(tmp, this.file);
       this.dirty = false;
-    } catch {}
+    } catch (e) { logger.error("MEMORY", "Gagal menyimpan memori AI saat shutdown; riwayat terbaru bisa hilang", { err: e, code: "MEMORY_FLUSH_FAILED" }); }
   }
 }

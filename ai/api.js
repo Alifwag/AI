@@ -3,6 +3,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { logger } from "../logger.js";
 
 const LOCAL_ADDR = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
@@ -46,7 +47,7 @@ export function createApi({ brain, cfg, maxInputChars = 2000, dataDir = "data", 
       const t0 = Date.now();
       while (bad.length && t0 - bad[0] > 60000) bad.shift();
       if (bad.length >= 10) return fail(res, 429, "rate_limited"); // cegah tebak token
-      if (!given || !safeEq(given, token)) { bad.push(t0); return fail(res, 401, "unauthorized"); }
+      if (!given || !safeEq(given, token)) { bad.push(t0); logger.warn("API", "Permintaan API internal tanpa/dengan token salah ditolak", { fn: "handler", code: "API_AUTH_FAILED", path: String(req.url).split("?")[0], gagalMenit: bad.length }); return fail(res, 401, "unauthorized"); }
 
       const now = Date.now();
       while (hits.length && now - hits[0] > 60000) hits.shift();
@@ -76,16 +77,17 @@ export function createApi({ brain, cfg, maxInputChars = 2000, dataDir = "data", 
         } catch (e) {
           if (e?.code === "BUSY") return fail(res, 429, "busy");
           if (e?.code === "UNAVAILABLE") return fail(res, 503, "unavailable");
+          logger.fail("API", e, { fn: "/chat", message: "Error tak terduga pada /chat" });
           return fail(res, 500, "error");
         }
       }
       return fail(res, 404, "not_found");
-    } catch { try { fail(res, 500, "error"); } catch {} }
+    } catch (e) { logger.fail("API", e, { fn: "handler", message: "Error tak terduga pada API internal" }); try { fail(res, 500, "error"); } catch {} }
   });
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
   server.keepAliveTimeout = 5000;
-  server.on("error", (e) => log.error?.(`[ai] API internal gagal start (${e.code || "error"})`));
-  server.listen(cfg.port, cfg.host, () => log.log?.(`[ai] API internal: http://${cfg.host}:${cfg.port} (token di ${path.join(dataDir, "ai-api-token")} atau AI_API_TOKEN)`));
+  server.on("error", (e) => logger.error("API", "API internal gagal start", { err: e, fn: "listen", code: e.code === "EADDRINUSE" ? "API_PORT_IN_USE" : "API_START_FAILED", reason: e.code === "EADDRINUSE" ? `Port ${cfg.port} sudah dipakai proses lain (mis. VPSCC di 8787).` : e.message, action: "Ubah ai.api.port di config.json ke port bebas (default 8788)." }));
+  server.listen(cfg.port, cfg.host, () => logger.info("API", "API internal aktif", { alamat: `http://${cfg.host}:${cfg.port}`, tokenDi: path.join(dataDir, "ai-api-token") }));
   return { server, token };
 }

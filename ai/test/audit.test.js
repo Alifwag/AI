@@ -8,6 +8,11 @@ import http from "node:http";
 import { createBrain } from "../index.js";
 import { ChatMemory } from "../memory.js";
 import { startFake } from "./fake-ollama.js";
+import { logger } from "../../logger.js";
+
+// tangkap log terstruktur untuk diperiksa (tetap senyap di terminal)
+const capture = () => { const rec = []; logger.configure({ level: "debug", dedupeMs: 0, color: false, sink: (t, r) => rec.push({ t, r }) }); return rec; };
+const unsilence = () => logger.configure({ level: "silent" });
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
 const quiet = { error() {}, log() {} };
@@ -101,13 +106,13 @@ test("API: tidak terjangkau lewat IP non-loopback; Host palsu ditolak; tebak tok
 });
 
 test("file data: token & memori mode 600, token tidak ada di memori/log", async () => {
-  const fake = await startFake(); const dir = tmp(); const logs = [];
-  const b = createBrain({ cfg: { ai: { baseUrl: fake.url, api: { port: 18791 } } }, dataDir: dir, log: { error: (x) => logs.push(x), log: (x) => logs.push(x) } });
+  const fake = await startFake(); const dir = tmp(); const rec = capture();
+  const b = createBrain({ cfg: { ai: { baseUrl: fake.url, api: { port: 18791 } } }, dataDir: dir, log: quiet });
   const api = b.startApi(); await new Promise((r) => setTimeout(r, 100));
   await b.ask("u", "apa ibu kota Prancis"); await b.ask("u", "apa lagi"); b.flush(); b.flush();
   const mode = (f) => fs.statSync(path.join(dir, f)).mode & 0o777;
   assert.equal(mode("ai-api-token"), 0o600); assert.equal(mode("ai-memory.json"), 0o600);
-  assert.ok(!logs.join("\n").includes(api.token), "token tidak dicetak ke log");
+  assert.ok(rec.length > 0, "ada log yang ditangkap"); assert.ok(!rec.map((x) => x.t).join("\n").includes(api.token), "token tidak dicetak ke log"); unsilence();
   assert.ok(!fs.readFileSync(path.join(dir, "ai-memory.json"), "utf8").includes(api.token));
   b.stopApi(); fake.close();
 });
@@ -182,10 +187,11 @@ test("port default API = 8788 (8787 milik VPSCC) dan hanya loopback", async () =
 
 test("port dipakai proses lain (mis. VPSCC): API gagal start dengan log, bot tidak crash dan port lain utuh", async () => {
   const squatter = http.createServer((q, r) => r.end("vpscc")); await new Promise((r) => squatter.listen(18795, "127.0.0.1", r));
-  const logs = []; const fake = await startFake();
-  const b = createBrain({ cfg: { ai: { baseUrl: fake.url, api: { port: 18795 } } }, dataDir: tmp(), log: { error: (x) => logs.push(x), log() {} } });
+  const rec = capture(); const fake = await startFake();
+  const b = createBrain({ cfg: { ai: { baseUrl: fake.url, api: { port: 18795 } } }, dataDir: tmp(), log: quiet });
   b.startApi(); await new Promise((r) => setTimeout(r, 200));
-  assert.ok(logs.some((l) => /gagal start/.test(l)), "kegagalan dilog");
+  const ev = rec.find((x) => x.r.code === "API_PORT_IN_USE");
+  assert.ok(ev, "kegagalan dilog dengan kode API_PORT_IN_USE"); assert.match(ev.t, /Port 18795 sudah dipakai proses lain/); assert.match(ev.t, /Action   : Ubah ai\.api\.port/); unsilence();
   const body = await new Promise((res) => http.get({ host: "127.0.0.1", port: 18795, path: "/" }, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => res(s)); }));
   assert.equal(body, "vpscc", "pemilik asli port tidak terganggu");
   assert.ok(await b.ask("u", "halo")); // AI tetap jalan tanpa API

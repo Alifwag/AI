@@ -2,7 +2,7 @@
 
 Target: Debian 13, 4 vCPU, 8 GiB RAM, 20 GiB disk, tanpa GPU. Satu bot WhatsApp (Baileys) + satu mesin AI lokal (Ollama, **service terpisah**).
 
-> **Status pengujian.** Yang sudah diuji: syntax, 34 test otomatis (memakai Ollama *palsu*), start `index.js` asli, persistensi data lewat restart, `install-ollama.sh` dengan perintah *stub*, dan `healthcheck.sh` terhadap Ollama palsu.
+> **Status pengujian.** Yang sudah diuji: syntax, 49 test otomatis (memakai Ollama *palsu*), start `index.js` asli, persistensi data lewat restart, `install-ollama.sh` dengan perintah *stub*, dan `healthcheck.sh` terhadap Ollama palsu.
 > **Belum pernah diuji:** Ollama asli, model asli, koneksi WhatsApp/Baileys aktif, Docker build, VPS Debian 13 sungguhan. Lakukan langkah 8–10 dan `HEALTHCHECK.md` untuk membuktikannya di server Anda.
 
 ## 0. Gambaran & kebutuhan sumber daya
@@ -107,7 +107,7 @@ chmod 600 /opt/wa-ai-bot/config.json && chown bot:bot /opt/wa-ai-bot/config.json
 ## 7. Jalankan test
 
 ```bash
-su - bot -c 'cd /opt/wa-ai-bot && npm test'      # harapan: 34 lulus (± 15–60 detik)
+su - bot -c 'cd /opt/wa-ai-bot && npm test'      # harapan: 49 lulus (± 15–60 detik)
 ```
 Test memakai Ollama *palsu*; ini membuktikan logika, bukan kualitas model asli.
 

@@ -7,6 +7,9 @@ import { ChatMemory } from "./memory.js";
 import { routeIntent } from "./router.js";
 import { correctText } from "./correct.js";
 import { createApi } from "./api.js";
+import { logger } from "../logger.js";
+
+const L = logger.child("AI");
 
 const norm = (n) => { const s = String(n || "").trim().toLowerCase(); return s.includes(":") ? s : s + ":latest"; };
 const nowWIB = () => new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "full", timeStyle: "short" });
@@ -14,28 +17,33 @@ const tooLarge = () => Object.assign(new Error("TOO_LARGE"), { code: "TOO_LARGE"
 const fit = (s, max) => (s.length <= max ? s : s.slice(0, Math.floor(max * 0.7)) + "\n…[dipotong]…\n" + s.slice(-Math.floor(max * 0.3)));
 
 const CHAT_NOTE = "Pesan pengguna bisa memuat singkatan atau typo; pahami maksudnya dan jangan menyebut koreksi apa pun. " +
-  "Ikuti gaya bahasa pengguna (santai bila pengguna santai). Jawab ringkas dan jelas; di WhatsApp pakai *tebal* (bukan **).";
+  "Ikuti gaya bahasa pengguna (santai bila pengguna santai). Jawab ringkas dan jelas; di WhatsApp pakai *tebal* (bukan **). " +
+  "Bila pesan kurang jelas, beri jawaban terbaik lalu ajukan SATU pertanyaan klarifikasi singkat. Gunakan riwayat percakapan untuk memahami pertanyaan lanjutan.";
+const MULTI_NOTE = "Pesan ini memuat beberapa pertanyaan. Jawab SEMUANYA secara berurutan dengan penomoran singkat (1., 2., ...); jangan ada yang terlewat.";
 const CODE_NOTE = "Berikan kode di dalam blok ``` lalu penjelasan singkat. Jangan mengklaim sudah menjalankan atau menguji kode.";
 
 export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "data", log = console } = {}) {
   const c = resolveConfig(rootCfg.ai);
   const brain = { enabled: false };
-  if (!c.ollamaLocal) { log.error?.("[ai] baseUrl Ollama harus lokal (127.0.0.1/localhost); modul AI Ollama dimatikan."); }
+  if (!c.ollamaLocal) L.error("baseUrl Ollama harus lokal; modul AI Ollama dimatikan", { fn: "createBrain", code: "CONFIG_OLLAMA_NOT_LOCAL", reason: `ai.baseUrl="${c.baseUrl}" bukan 127.0.0.1/localhost.`, action: "Ubah ai.baseUrl ke http://127.0.0.1:11434/v1." });
   if (!c.enabled) return Object.assign(brain, stub());
 
   const client = new OllamaClient({ baseUrl: c.baseUrl, keepAlive: c.keepAlive, numCtx: c.numCtx });
   const mem = new ChatMemory({ ...c.memory, file: path.join(dataDir, path.basename(String(c.memory.file || "ai-memory.json"))) });
   const queue = new TaskQueue({ max: c.queueMax });
   const started = Date.now();
-  const st = { requests: 0, ok: 0, failed: 0, fallthrough: 0, busy: 0, corrected: 0, modelCorrections: 0, tooLarge: 0, totalMs: 0, byModel: {}, byRole: {}, lastError: "" };
+  const st = { requests: 0, ok: 0, failed: 0, fallthrough: 0, busy: 0, corrected: 0, modelCorrections: 0, tooLarge: 0, truncated: 0, lastFail: null, totalMs: 0, byModel: {}, byRole: {}, lastError: "" };
   const avail = { at: 0, set: new Set(), ok: false };
   const down = new Map(); // model -> sampai kapan dilewati
-  let ollamaDownUntil = 0, active = "", synced = false;
+  let ollamaDownUntil = 0, active = "", synced = false, missingWarnAt = 0;
 
   async function refreshTags(force = false, maxAge = 60000) {
     if (!force && Date.now() - avail.at < maxAge) return avail.ok;
-    try { avail.set = new Set((await client.tags()).map(norm)); avail.ok = true; ollamaDownUntil = 0; }
-    catch (e) { avail.ok = false; if (e.kind === "down" || e.kind === "timeout") ollamaDownUntil = Date.now() + c.downSec * 1000; }
+    try {
+      avail.set = new Set((await client.tags()).map(norm)); avail.ok = true; ollamaDownUntil = 0;
+      const missing = Object.entries(c.models).filter(([, m]) => m && !avail.set.has(norm(m))).map(([r, m]) => `${r}=${m}`);
+      if (missing.length && Date.now() - missingWarnAt > 600000) { missingWarnAt = Date.now(); L.warn("Model Ollama yang dikonfigurasi belum terpasang", { fn: "refreshTags", code: "MODEL_NOT_INSTALLED", missing: missing.join(","), reason: "Tag ada di ai.models tetapi tidak ada di `ollama list`.", action: "ollama pull <tag> atau sesuaikan ai.models; sementara dialihkan ke model lain." }); }
+    } catch (e) { avail.ok = false; if (e.kind === "down" || e.kind === "timeout") ollamaDownUntil = Date.now() + c.downSec * 1000; L.fail(e, { fn: "refreshTags", message: "Gagal membaca daftar model Ollama", action: "Cek: systemctl status ollama" }); }
     avail.at = Date.now();
     return avail.ok;
   }
@@ -58,12 +66,15 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
     active = model;
   }
 
-  async function generate({ role, messages, maxTokens, temperature, deadline, signal }) {
-    if (!(await refreshTags())) throw Object.assign(new Error("UNAVAILABLE"), { code: "UNAVAILABLE" });
+  async function generate({ role, messages, maxTokens, temperature, deadline, signal, meta = {} }) {
+    if (!(await refreshTags())) throw new OllamaError("down", "Ollama tidak merespons (daftar model gagal dibaca)");
     let models = chain(role);
     if (!models.length) { await refreshTags(true); models = chain(role); }
+    if (models.length) L.info("Model dipilih", { role, model: models[0], urutan: models.join(">"), intent: meta.intent, alasan: meta.reason, pertanyaan: meta.questions, koreksi: meta.corrected, maxTokens });
+    else L.error("Tidak ada model yang tersedia untuk role ini", { fn: "generate", code: "NO_MODEL_AVAILABLE", role, reason: "Semua model di rantai fallback tidak terpasang atau sedang ditandai gagal.", action: "Cek `ollama list` dan ai.models." });
     let last;
     for (const model of models) {
+      if (last) L.warn("Fallback ke model berikutnya", { fn: "generate", code: "MODEL_FALLBACK", ke: model, role });
       for (let attempt = 0; attempt <= c.retries; attempt++) {
         const left = deadline - Date.now();
         if (left < 2000) throw last || new OllamaError("timeout", "deadline");
@@ -73,6 +84,7 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
           return { ...r, model };
         } catch (e) {
           last = e; st.lastError = `${e.kind || "err"}:${e.status || ""}`;
+          L.fail(e, { fn: "generate", message: `Model ${model} gagal (percobaan ${attempt + 1}/${c.retries + 1})`, model, role });
           if (e.kind === "down") { ollamaDownUntil = Date.now() + c.downSec * 1000; avail.at = 0; if (attempt < c.retries) { await new Promise((r) => setTimeout(r, 500)); continue; } throw e; }
           if (e.kind === "http" && e.status === 404) { avail.set.delete(norm(model)); down.set(model, Date.now() + c.downSec * 1000 * 4); break; }
           if (e.kind === "aborted") throw e;
@@ -105,7 +117,10 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
     const stateless = !!o.stateless;
     const deadline = t0 + Math.min(900, o.timeoutSec || c.timeoutSec) * 1000;
     let original = String(message ?? "");
-    if (!stateless) original = original.slice(0, c.maxInputChars);
+    if (!stateless && original.length > c.maxInputChars) {
+      L.warn("Pesan pengguna terlalu panjang; bagian akhir dipotong", { fn: "work", code: "INPUT_TRUNCATED", panjang: original.length, batas: c.maxInputChars, action: "Naikkan ai.maxInputChars bila perlu (maks 8000)." });
+      original = original.slice(0, c.maxInputChars) + "\n[pesan terlalu panjang; bagian akhir dipotong]";
+    }
     const hkey = o.tag ? `${key}#${o.tag}` : key;
     const chatMode = !stateless && o.tag !== "agen";
 
@@ -120,15 +135,18 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
 
     // 2) pilih model berdasarkan maksud
     const forceRole = o.role || (o.tag === "code" || o.tag === "agen" ? "coder" : undefined);
-    const route = routeIntent(text, { forceRole, lastRole: stateless ? "" : mem.lastRole(hkey), hasDeep: !!c.models.deep });
+    const route = routeIntent(text, { forceRole, lastRole: stateless ? "" : mem.lastRole(hkey), hasDeep: !!c.models.deep, hasHistory: !stateless && mem.has(hkey) });
     if (stateless && route.role === "light") route.role = "main"; // tugas terstruktur tidak diserahkan ke 0.8B
 
     // 3) susun prompt (riwayat + anggaran konteks)
-    const maxTokens = roleTokens(route.role, route.intent, o);
+    let maxTokens = roleTokens(route.role, route.intent, o);
+    const multi = chatMode && route.questions >= 2;
+    if (multi && !o.maxTokens) maxTokens = Math.min(1500, Math.round(maxTokens * Math.min(2, 1 + 0.4 * (route.questions - 1))));
     const budget = Math.max(800, (c.numCtx - maxTokens - 200) * 3);
     let system = o.system || defaultSystem || "";
     if (chatMode) system += `\n${CHAT_NOTE}${info.informal ? " Pengguna sedang berbahasa santai." : ""} Waktu sekarang: ${nowWIB()} WIB.`;
     if (route.role === "coder" && chatMode) system += `\n${CODE_NOTE}`;
+    if (multi) system += `\n${MULTI_NOTE}`;
     // Prompt terstruktur (sistem/stateless/agen) TIDAK boleh dipotong diam-diam: terlalu besar -> serahkan ke jalur lama.
     if (system.length > budget * 0.6) throw tooLarge();
     let user = text;
@@ -140,8 +158,15 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
     const messages = [...(system ? [{ role: "system", content: system }] : []), ...hist, { role: "user", content: user }];
 
     // 4) generate (fallback model & retry ada di dalam)
-    const r = await generate({ role: route.role, messages, maxTokens, temperature: route.role === "main" ? 0.6 : 0.3, deadline });
-    const out = r.text;
+    const r = await generate({ role: route.role, messages, maxTokens, temperature: route.role === "main" ? 0.6 : 0.3, deadline, meta: { intent: route.intent, reason: route.reason, questions: route.questions, corrected: info.changed } });
+    let out = r.text;
+    // Jawaban terpotong batas token: tutup blok kode yang menggantung & beri petunjuk (hanya chat/kode, bukan keluaran terstruktur)
+    if (r.truncated && chatMode && !o.raw) {
+      if ((out.match(/```/g) || []).length % 2 === 1) out += "\n```";
+      out += "\n\n_(Jawaban terpotong karena batas panjang. Balas *lanjut* untuk melanjutkan.)_";
+      st.truncated++;
+      L.warn("Jawaban terpotong batas token", { fn: "work", code: "OUTPUT_TRUNCATED", model: r.model, maxTokens, action: "Pengguna dapat membalas 'lanjut'. Naikkan ai.maxTokens/codeMaxTokens bila sering." });
+    }
 
     if (!stateless) {
       mem.add(hkey, "user", original, text);
@@ -152,6 +177,7 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
     st.ok++; st.totalMs += ms;
     st.byModel[r.model] = (st.byModel[r.model] || 0) + 1;
     st.byRole[route.role] = (st.byRole[route.role] || 0) + 1;
+    L.info("AI selesai", { model: r.model, role: route.role, ms, token: r.evalCount || undefined, terpotong: r.truncated || undefined });
     return { text: out, model: r.model, role: route.role, intent: route.intent, corrected: info.changed > 0, durationMs: ms };
   }
 
@@ -161,14 +187,21 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
    */
   async function ask(key, message, o = {}) {
     st.requests++;
-    if (Date.now() < ollamaDownUntil) { st.fallthrough++; return null; }
+    if (Date.now() < ollamaDownUntil) {
+      st.fallthrough++; st.lastFail = { code: "OLLAMA_DOWN", kind: "temporary", at: Date.now() };
+      L.debug("Ollama sedang ditandai down; dilewati sementara", { fn: "ask", code: "OLLAMA_DOWN", sisaDetik: Math.ceil((ollamaDownUntil - Date.now()) / 1000) });
+      return null;
+    }
+    L.info("AI mulai memproses", { mode: o.stateless ? "stateless" : "chat", tag: o.tag, panjang: String(message ?? "").length, antrean: queue.size });
     try {
       return await queue.run(() => work(String(key), message, o), { priority: o.priority || 0, rejectIfFull: !o.isOwner });
     } catch (e) {
-      if (e?.code === "BUSY") { st.busy++; throw e; }
-      if (e?.code === "TOO_LARGE") { st.tooLarge++; st.fallthrough++; return null; }
+      if (e?.code === "BUSY") { st.busy++; L.warn("Antrean AI penuh; permintaan ditolak", { fn: "ask", code: "QUEUE_FULL", antrean: queue.size, batas: c.queueMax, action: "Pengguna diminta mengulang. Naikkan ai.queueMax bila CPU masih longgar." }); throw e; }
+      if (e?.code === "TOO_LARGE") { st.tooLarge++; st.fallthrough++; L.warn("Prompt melebihi anggaran konteks; memakai jalur lama", { fn: "ask", code: "REQUEST_TOO_LARGE", numCtx: c.numCtx }); return null; }
       st.failed++; st.fallthrough++;
-      if (e?.kind !== "aborted") log.error?.(`[ai] Ollama gagal (${e?.kind || e?.code || "error"}); memakai jalur cadangan.`);
+      if (e?.kind === "aborted") return null;
+      const cls = L.fail(e, { fn: "ask", message: "Ollama gagal menjawab; memakai jalur cadangan (cloud/model lokal)", action: undefined });
+      st.lastFail = { code: cls.code, kind: cls.kind, at: Date.now() };
       return null;
     }
   }
@@ -213,6 +246,8 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
     clear: (key) => mem.clear(key),
     clearMatching: (sub) => mem.clearMatching(sub),
     busy: () => queue.size > 0,
+    /** Kegagalan Ollama terakhir (<60 dtk) agar pemanggil bisa memberi pesan yang tepat ke pengguna. */
+    recentFail: () => (st.lastFail && Date.now() - st.lastFail.at < 60000 ? st.lastFail : null),
     flush: () => mem.flush(),
     startApi: () => { if (!c.api.enabled || api) return api; api = createApi({ brain, cfg: c.api, maxInputChars: c.maxInputChars, dataDir, log }); return api; },
     stopApi: () => { try { api?.server.closeAllConnections?.(); api?.server.close(); } catch {} api = null; },
@@ -223,5 +258,5 @@ export function createBrain({ cfg: rootCfg = {}, defaultSystem = "", dataDir = "
 function stub() {
   const no = async () => { throw new Error("UNAVAILABLE"); };
   return { ask: async () => null, chat: no, health: async () => ({ ok: false, ollama: "off" }), models: async () => ({ ollama: "off" }), stats: () => ({}),
-    has: () => false, history: () => [], remember() {}, recentLines: () => [], clear: () => false, clearMatching: () => 0, busy: () => false, flush() {}, startApi: () => null, stopApi() {} };
+    has: () => false, history: () => [], recentFail: () => null, remember() {}, recentLines: () => [], clear: () => false, clearMatching: () => 0, busy: () => false, flush() {}, startApi: () => null, stopApi() {} };
 }

@@ -73,6 +73,6 @@ export class OllamaClient {
     }
     const text = stripThink(d?.message?.content);
     if (!text) throw new OllamaError("empty", "empty response");
-    return { text, evalCount: d.eval_count || 0, promptEvalCount: d.prompt_eval_count || 0 };
+    return { text, evalCount: d.eval_count || 0, promptEvalCount: d.prompt_eval_count || 0, truncated: d.done_reason === "length" };
   }
 }

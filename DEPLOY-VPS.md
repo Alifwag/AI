@@ -12,7 +12,7 @@ Ringkasan: bot WhatsApp (Baileys) + Ollama lokal (`127.0.0.1:11434`, service ter
 | `wa-ai-bot.service`: sesuai VPS (user, path, `/usr/local/bin/node`, `Restart=always`, `RestartSec=5`, `NODE_ENV=production`, `UMask=0077`); `StartLimitIntervalSec` dipindah ke `[Unit]` | di unit lama kunci itu salah bagian (diabaikan systemd) |
 | `vps-apply.sh` (baru): preflight → backup → set port → pasang unit → verifikasi | penerapan aman, tanpa hapus/ubah VPSCC |
 | `healthcheck.sh`: memeriksa pemilik port 8788 (harus proses bot) dan bahwa bot tidak memakai 8787 | cegah konflik port |
-| 6 test baru (total 34) | thinking, `think:false`, port, bentrok port, AI nonaktif |
+| 6 test baru (total 49) | thinking, `think:false`, port, bentrok port, AI nonaktif |
 
 Tidak diubah: `index.js` (hook AI sebelumnya), session, database, memori, fitur WhatsApp.
 
@@ -35,7 +35,7 @@ sudo -u u0_a342 bash -c 'cd /data/home/AI && (npm install --no-audit --no-fund |
 
 ```bash
 cd /data/home/AI
-sudo -u u0_a342 npm test                    # harapan: 34 lulus
+sudo -u u0_a342 npm test                    # harapan: 49 lulus
 sudo bash vps-apply.sh --check              # preflight saja, tidak mengubah apa pun
 sudo bash vps-apply.sh                      # rencana → konfirmasi → backup → port 8788 → unit → start → verifikasi
 ```

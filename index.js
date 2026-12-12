@@ -18,6 +18,7 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import { createBrain } from "./ai/index.js";
+import { logger } from "./logger.js";
 
 let getLlama = null, LlamaChatSession = null, LLAMA_ERR = "";
 try { ({ getLlama, LlamaChatSession } = await import("node-llama-cpp")); } catch (e) { LLAMA_ERR = String(e.message || e); }
@@ -124,7 +125,7 @@ const cfg = {
 function hostInfo() {
   const rd = (f) => { try { return fs.readFileSync(f, "utf8").trim(); } catch { return ""; } };
   let cores = 1;
-  try { cores = os.cpus().length || (typeof os.availableParallelism === "function" ? os.availableParallelism() : 1) || 1; } catch {}
+  try { cores = os.cpus().length || (typeof os.availableParallelism === "function" ? os.availableParallelism() : 1) || 1; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:128)", { err: e }); }
   const cm = rd("/sys/fs/cgroup/cpu.max");
   let cpuLimit = null;
   if (cm) { const [q, p] = cm.split(" "); if (q !== "max" && Number(p) > 0) cpuLimit = Math.round((Number(q) / Number(p)) * 100) / 100; }
@@ -178,7 +179,7 @@ const MODELS = {
   },
 };
 
-process.on("unhandledRejection", (e) => console.error("Unhandled:", e));
+process.on("unhandledRejection", (e) => logger.error("PROCESS", "Promise ditolak tanpa penanganan (.catch hilang)", { err: e instanceof Error ? e : new Error(String(e)), code: "UNHANDLED_REJECTION", action: "Tambahkan .catch / try-catch pada promise yang menjadi sumber (lihat Location & Stack)." }));
 
 // ---------- Unduh model otomatis kalau belum ada ----------
 async function ensureModel() {
@@ -219,6 +220,11 @@ async function ensureModel() {
 // ---------- Multi-Model AI (Ollama) -- modul di folder ai/ ----------
 const aiBrain = createBrain({ cfg, defaultSystem: SYSTEM_PROMPT, dataDir: path.resolve("data"), log: console });
 aiBrain.startApi();
+// Logger terstruktur: samarkan rahasia dengan redact() bot, dan teruskan WARN/ERROR/FATAL ke buffer `${PREFIX}error` milik owner.
+logger.configure({
+  redactor: (s) => redact(s),
+  onEvent: (r) => { if (r.level === "warn" || r.level === "error" || r.level === "fatal") { ERRS.push(`${r.time.slice(11, 19)} [${r.code || r.level.toUpperCase()}] ${r.location} ${String(r.message).slice(0, 160)}`.slice(0, 300)); if (ERRS.length > 40) ERRS.shift(); } },
+});
 
 // ---------- Mesin AI ----------
 let context = null;
@@ -299,8 +305,8 @@ async function generate(key, message, opts = {}) {
     return reply.trim() || "Maaf, aku belum bisa menjawab itu.";
   } finally {
     clearTimeout(timer);
-    try { session.dispose(); } catch {}
-    try { sequence.dispose(); } catch {}
+    try { session.dispose(); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:308)", { err: e }); }
+    try { sequence.dispose(); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:309)", { err: e }); }
   }
 }
 
@@ -446,17 +452,21 @@ async function askAI0(key, message, opts = {}) {
     const o = await aiBrain.ask(key, message, { ...opts, priority: prioOf(key), isOwner: isOwnerKey(key) });
     if (o) return opts.raw ? o.text : fmt(o.text);
   }
+  if (aiBrain.enabled && !opts.cloudOnly) logger.info("AI", "Memakai jalur lama (cloud / model lokal)", { alasan: aiBrain.recentFail?.()?.code || (opts.needWeb ? "butuh pencarian web" : "Ollama tidak menjawab"), cloud: providers().length > 0, modelLokal: !!context });
   // Jalur lama. Sinkronkan riwayat dua arah agar konteks tidak hilang saat berpindah mesin.
   if (useMem && providers().length && !cloudHist.has(hk)) { const h = aiBrain.history(hk); if (h.length) cloudHist.set(hk, h); }
   const out = await legacyAsk(key, message, opts);
-  if (useMem) { try { aiBrain.remember(hk, message, out); } catch {} }
+  if (useMem) { try { aiBrain.remember(hk, message, out); } catch (e) { logger.warn("AI", "Gagal mencatat jawaban jalur lama ke memori AI", { err: e }); } }
   return out;
 }
 async function legacyAsk(key, message, opts = {}) {
   const t = await cloudAsk(key, message, opts);
   if (t) return opts.raw ? t : fmt(t);
   if (opts.cloudOnly) throw new Error("CLOUD");
-  if (!context) throw new Error("BUSY"); // cloud gagal & model lokal mati
+  if (!context) { // cloud gagal/tidak ada & model lokal mati -> bukan "antrean penuh": beri tahu penyebab sebenarnya
+    const f = aiBrain.recentFail?.();
+    throw Object.assign(new Error(f?.kind === "timeout" ? "AI terlalu lama menjawab" : "Mesin AI sedang tidak tersedia"), { code: f?.kind === "timeout" ? "AI_TIMEOUT" : "AI_UNAVAILABLE" });
+  }
   if (pending >= cfg.maxQueue && !isOwnerKey(key)) throw new Error("BUSY");
   return enqueue(async () => { const r = await generate(key, message, opts); return opts.raw ? r : fmt(r); }, prioOf(key));
 }
@@ -755,8 +765,8 @@ for (const [name, [sys, ex]] of Object.entries(TOOLS)) {
 
 // ---------- Suara: voice note AI + voice changer (butuh ffmpeg) ----------
 async function findFfmpeg() {
-  try { const m = await import("@ffmpeg-installer/ffmpeg"); const p = m.default?.path || m.path; if (p && spawnSync(p, ["-version"], { timeout: 8000 }).status === 0) return p; } catch {}
-  try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); return "ffmpeg"; } catch {}
+  try { const m = await import("@ffmpeg-installer/ffmpeg"); const p = m.default?.path || m.path; if (p && spawnSync(p, ["-version"], { timeout: 8000 }).status === 0) return p; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:768)", { err: e }); }
+  try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); return "ffmpeg"; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:769)", { err: e }); }
   return null;
 }
 const FFMPEG = await findFfmpeg();
@@ -800,7 +810,7 @@ function ff(input, filter, inArgs = []) {
     });
     p.stdin.end(input);
   }));
-  ffChain = run.catch(() => {});
+  ffChain = run.catch(logger.swallow("index.js:813"));
   return run;
 }
 
@@ -1188,7 +1198,7 @@ function ffRun(input, outArgs, { inArgs = [], asFile = false, ms = 120000 } = {}
     });
     asFile ? p.stdin.end() : p.stdin.end(input);
   }));
-  ffChain = run.catch(() => {});
+  ffChain = run.catch(logger.swallow("index.js:1201"));
   return run;
 }
 
@@ -1595,7 +1605,7 @@ async function ocrImg(jpeg) {
     w = await createWorker(cfg.ocrLang, 1, { cachePath: path.resolve("models/tess") });
     return ((await w.recognize(jpeg)).data.text || "").trim();
   } catch (e) { console.error("OCR:", e.message); return ""; }
-  finally { await w?.terminate().catch(() => {}); }
+  finally { await w?.terminate().catch(logger.swallow("index.js:1608")); }
 }
 
 async function localVision(c, buf, kind, question) {
@@ -1609,12 +1619,12 @@ async function localVision(c, buf, kind, question) {
     let speech = "";
     if (isVid) {
       for (const ss of ["0.5", "4", "9"]) {
-        try { frames.push(await ffRun(buf, ["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", "-f", "image2pipe", "-c:v", "mjpeg"], { inArgs: ["-ss", ss], asFile: true })); } catch {}
+        try { frames.push(await ffRun(buf, ["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", "-f", "image2pipe", "-c:v", "mjpeg"], { inArgs: ["-ss", ss], asFile: true })); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:1622)", { err: e }); }
       }
       try {
         const pcm = await ffRun(buf, ["-vn", "-t", "45", "-f", "f32le", "-ar", "16000", "-ac", "1"], { asFile: true });
         if (pcm.length > 32000) speech = await whisperPcm(pcm);
-      } catch {}
+      } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:1627)", { err: e }); }
     } else frames.push(await toJpeg(buf));
     const caps = [];
     for (const f of frames) caps.push(await captionImg(f).catch((e) => { console.error("caption:", e.message); return ""; }));
@@ -1859,7 +1869,7 @@ function saveFile(owner, name, buf) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const id = Date.now().toString(36);
   fs.writeFileSync(path.join(OUT_DIR, `${id}_${name}`), buf);
-  try { userFileCopy(owner, name, buf); } catch {}
+  try { userFileCopy(owner, name, buf); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:1872)", { err: e }); }
   db.files ||= [];
   db.files.push({ id, owner, name, at: Date.now() });
   while (db.files.length > 40 || (db.files[0] && Date.now() - db.files[0].at > 14 * 864e5)) {
@@ -1875,8 +1885,8 @@ async function sendFile(c, name, buf, caption) {
   saveFile(c.sender, name, buf);
   return null;
 }
-const progress = async (c, t) => { try { return await c.reply(t); } catch {} };
-const editMsg = async (c, sent, t) => { try { if (sent?.key) await c.sock.sendMessage(c.jid, { text: t, edit: sent.key }); } catch {} };
+const progress = async (c, t) => { try { return await c.reply(t); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:1888)", { err: e }); } };
+const editMsg = async (c, sent, t) => { try { if (sent?.key) await c.sock.sendMessage(c.jid, { text: t, edit: sent.key }); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:1889)", { err: e }); } };
 
 // ---- Markdown -> blok ----
 function parseMd(md) {
@@ -2077,7 +2087,7 @@ async function genDoc(c, topik) {
   if (!long) return (await gen(c, topik, DOC_SYS(), cfg.docMaxTokens)).trim();
   const sent = await progress(c, "📝 Menyusun kerangka dokumen...");
   let secs = [];
-  try { secs = JSON.parse((await gen(c, `${topik}\n\nBuat daftar ${cfg.docSections} judul bagian untuk dokumen ini. Balas HANYA array JSON berisi string.`, "Kamu perencana dokumen. Balas hanya JSON.", 160)).match(/\[[\s\S]*\]/)[0]).map(String).slice(0, cfg.docSections); } catch {}
+  try { secs = JSON.parse((await gen(c, `${topik}\n\nBuat daftar ${cfg.docSections} judul bagian untuk dokumen ini. Balas HANYA array JSON berisi string.`, "Kamu perencana dokumen. Balas hanya JSON.", 160)).match(/\[[\s\S]*\]/)[0]).map(String).slice(0, cfg.docSections); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2090)", { err: e }); }
   if (secs.length < 2) secs = ["Pendahuluan", "Pembahasan", "Penutup"];
   const title = (await gen(c, `Buat satu judul singkat (maks 10 kata) untuk dokumen: ${topik}. Balas judulnya saja.`, "Balas hanya judul.", 30).catch(() => "")).replace(/["#*\n]/g, "").trim() || titleFrom("", topik);
   let md = `# ${title}\n`;
@@ -2170,7 +2180,7 @@ let FONTS = null;
 function findFonts() {
   if (FONTS) return FONTS;
   const out = [];
-  const walk = (d, depth = 0) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(p, depth + 1); else if (/^DejaVuSans(-Bold)?\.ttf$/i.test(e.name)) out.push(p); } } catch {} };
+  const walk = (d, depth = 0) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(p, depth + 1); else if (/^DejaVuSans(-Bold)?\.ttf$/i.test(e.name)) out.push(p); } } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2183)", { err: e }); } };
   walk(path.resolve("node_modules/dejavu-fonts-ttf"));
   return (FONTS = out);
 }
@@ -2492,13 +2502,13 @@ function sbDir(c) {
 const SKIP = new Set(["node_modules", "tmp", ".npm", ".local", ".cache", ".git"]);
 function dirSize(d, limit = 60000) {
   let total = 0, n = 0;
-  const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { if (++n > limit) return; const f = path.join(p, e.name); if (e.isDirectory()) walk(f); else try { total += fs.statSync(f).size; } catch {} } };
-  try { walk(d); } catch {}
+  const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { if (++n > limit) return; const f = path.join(p, e.name); if (e.isDirectory()) walk(f); else try { total += fs.statSync(f).size; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2505)", { err: e }); } } };
+  try { walk(d); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2506)", { err: e }); }
   return total;
 }
 function snapshot(d) {
   const m = new Map();
-  const walk = (p, depth) => { try { for (const e of fs.readdirSync(p, { withFileTypes: true })) { if (SKIP.has(e.name)) continue; const f = path.join(p, e.name); if (e.isDirectory()) { if (depth < 3) walk(f, depth + 1); } else { const st = fs.statSync(f); m.set(path.relative(d, f), `${st.mtimeMs}:${st.size}`); } } } catch {} };
+  const walk = (p, depth) => { try { for (const e of fs.readdirSync(p, { withFileTypes: true })) { if (SKIP.has(e.name)) continue; const f = path.join(p, e.name); if (e.isDirectory()) { if (depth < 3) walk(f, depth + 1); } else { const st = fs.statSync(f); m.set(path.relative(d, f), `${st.mtimeMs}:${st.size}`); } } } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2511)", { err: e }); } };
   walk(d, 0);
   return m;
 }
@@ -2512,7 +2522,7 @@ function sbLog(c, lang, code, res) {
     fs.mkdirSync(path.dirname(SB_LOG), { recursive: true });
     if (fs.existsSync(SB_LOG) && fs.statSync(SB_LOG).size > 1e6) fs.renameSync(SB_LOG, SB_LOG + ".old");
     fs.appendFileSync(SB_LOG, JSON.stringify({ t: new Date().toISOString(), u: nomor(c.sender), lang, exit: res.code, code: code.slice(0, 300) }) + "\n");
-  } catch {}
+  } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2525)", { err: e }); }
 }
 function guardCheck(code) {
   const esc2 = BOT_DIR.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -2538,21 +2548,21 @@ function groupRssMB(pgid) {
       try {
         const st = fs.readFileSync(`/proc/${e}/stat`, "utf8");
         if (+st.slice(st.lastIndexOf(")") + 2).split(" ")[2] === pgid) kb += (parseInt(fs.readFileSync(`/proc/${e}/statm`, "utf8").split(" ")[1]) * PAGE) / 1024;
-      } catch {}
+      } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2551)", { err: e }); }
     }
-  } catch {}
+  } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2553)", { err: e }); }
   return kb / 1024;
 }
 
 let sbChain = Promise.resolve();
 function sbRun(c, lang, code, opts = {}) {
   const job = sbChain.then(() => sbExec(c, lang, code, opts));
-  sbChain = job.catch(() => {});
+  sbChain = job.catch(logger.swallow("index.js:2560"));
   return job;
 }
 async function sbExec(c, lang, code, { guard = false, timeoutSec = cfg.sandboxTimeoutSec, runFile = null, runArgs = [], stdin = null } = {}) {
   const dir = sbDir(c), L = LANG[String(lang).toLowerCase()];
-  if (runFile && !code) { try { code = fs.readFileSync(safePath(dir, runFile), "utf8").slice(0, 60000); } catch {} }
+  if (runFile && !code) { try { code = fs.readFileSync(safePath(dir, runFile), "utf8").slice(0, 60000); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2565)", { err: e }); } }
   const fail = (out) => ({ code: -1, out, files: [], ms: 0 });
   if (!L) return fail(`Bahasa "${lang}" belum didukung. Bisa: js, py, sh, php, c, cpp`);
   const need = { js: "node", py: "python", sh: "bash", php: "php", c: "gcc", cpp: "gcc" }[L];
@@ -2586,7 +2596,7 @@ async function sbExec(c, lang, code, { guard = false, timeoutSec = cfg.sandboxTi
     const add = (d) => { if (out.length < 60000) out += d.toString(); };
     p.stdout.on("data", add);
     p.stderr.on("data", add);
-    const kill = (why) => { flag = flag || why; try { process.kill(-p.pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
+    const kill = (why) => { flag = flag || why; try { process.kill(-p.pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2599)", { err: e }); } } };
     const to = setTimeout(() => kill("waktu habis"), timeoutSec * 1000);
     const wd = setInterval(() => { if (groupRssMB(p.pid) > mem) kill(`memori melebihi ${mem} MB`); }, 1000);
     p.on("error", (e) => { clearTimeout(to); clearInterval(wd); resolve({ code: -1, out: "Gagal menjalankan: " + e.message }); });
@@ -2618,7 +2628,7 @@ const AUTO_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "pdf", "csv", "xl
 async function autoSend(c, dir, files) {
   if (!cfg.sandboxAutoSend) return;
   for (const f of files.filter((x) => AUTO_EXT.has(x.split(".").pop().toLowerCase())).slice(0, 3)) {
-    try { if (fs.statSync(path.join(dir, f)).size <= 8e6) await sendWs(c, dir, f); } catch {}
+    try { if (fs.statSync(path.join(dir, f)).size <= 8e6) await sendWs(c, dir, f); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2631)", { err: e }); }
   }
 }
 
@@ -2686,7 +2696,7 @@ async function agenCoding(c, task, aopts = {}) {
     const snap1 = snapshot(dir);
     for (const [k, v] of snap1) {
       if (sentNames.has(k) || k.endsWith(".bak") || snap0.get(k) === v || sentNames.size >= 4) continue;
-      try { if (fs.statSync(path.join(dir, k)).size <= 8e6) { await sendWs(c, dir, k); sentNames.add(k); } } catch {}
+      try { if (fs.statSync(path.join(dir, k)).size <= 8e6) { await sendWs(c, dir, k); sentNames.add(k); } } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2699)", { err: e }); }
     }
   }
   return null;
@@ -2848,7 +2858,7 @@ async function resolveTarget(c, dir) {
   }
   for (const t of c.args.split(/\s+/)) {
     if (!t || t.length > 120) continue;
-    try { const p = safePath(dir, t); if (fs.existsSync(p) && !SKIP.has(t)) return set({ rel: t, dir: fs.statSync(p).isDirectory(), rest: c.args.replace(t, "").trim(), from: "ws" }); } catch {}
+    try { const p = safePath(dir, t); if (fs.existsSync(p) && !SKIP.has(t)) return set({ rel: t, dir: fs.statSync(p).isDirectory(), rest: c.args.replace(t, "").trim(), from: "ws" }); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2861)", { err: e }); }
   }
   const lb = lastBerkas.get(c.jid);
   if (lb && Date.now() - lb.at < 30 * 60 * 1000 && fs.existsSync(path.join(dir, lb.rel))) return { ...lb, rest: c.args, from: "terakhir" };
@@ -2865,7 +2875,7 @@ function treeText(abs, max = 40) {
       if (e.isDirectory()) walk(path.join(p, e.name), pre + "  ", depth + 1);
     }
   };
-  try { walk(abs, "", 0); } catch {}
+  try { walk(abs, "", 0); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2878)", { err: e }); }
   return out.join("\n");
 }
 function parseRunExtra(text) {
@@ -2880,7 +2890,7 @@ function detectProject(abs) {
   const has = (f) => fs.existsSync(path.join(abs, f));
   if (has("package.json")) {
     let pj = {};
-    try { pj = JSON.parse(fs.readFileSync(path.join(abs, "package.json"), "utf8")); } catch {}
+    try { pj = JSON.parse(fs.readFileSync(path.join(abs, "package.json"), "utf8")); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2893)", { err: e }); }
     const inst = "npm install --no-audit --no-fund 2>&1 | tail -5; ";
     if (pj.scripts?.start) return { desc: "Proyek Node.js: npm install lalu npm start", cmd: inst + "npm start", timeout: 180 };
     if (pj.scripts?.test) return { desc: "Proyek Node.js: npm install lalu npm test", cmd: inst + "npm test", timeout: 180 };
@@ -2943,7 +2953,7 @@ Object.assign(CMDS, {
       const proj = detectProject(abs);
       const entry = proj?.cmd.match(/(?:node|python3 -u) '([^']+)'/)?.[1];
       let body = `Struktur:\n${tree}\nPeta kode:\n${codeMapText(abs, Math.floor(lim * 0.4))}\n`;
-      for (const f of [...pick, entry].filter(Boolean)) { try { body += `\n--- ${f} ---\n${fs.readFileSync(path.join(abs, f), "utf8").slice(0, Math.floor(lim / 4))}\n`; } catch {} }
+      for (const f of [...pick, entry].filter(Boolean)) { try { body += `\n--- ${f} ---\n${fs.readFileSync(path.join(abs, f), "utf8").slice(0, Math.floor(lim / 4))}\n`; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:2956)", { err: e }); } }
       let syn = "";
       if (fs.readdirSync(abs).some((f) => f.endsWith(".py"))) syn = cleanOut((await sbRun(c, "sh", `cd ${sq(t.rel)} && python3 -m compileall -q . 2>&1 | head -20; echo "(pemeriksaan sintaks Python selesai)"`, {})).out);
       const a = await askAI(c.key, `Proyek "${t.rel}".\n${body.slice(0, lim)}\n${syn ? "Hasil sintaks: " + syn + "\n" : ""}\nJelaskan dalam bahasa Indonesia: 1) proyek ini untuk apa, 2) cara menjalankannya, 3) potensi masalah atau kekurangan (maks 5 poin).`, { stateless: true, noWeb: true, timeoutSec: 240 });
@@ -3063,7 +3073,7 @@ function cacheSet(k, v) {
   sumCache[k] = v;
   const ks = Object.keys(sumCache);
   if (ks.length > 120) delete sumCache[ks[0]];
-  try { fs.mkdirSync(path.dirname(SUMC_FILE), { recursive: true }); writeJsonAtomic(SUMC_FILE, sumCache); } catch {}
+  try { fs.mkdirSync(path.dirname(SUMC_FILE), { recursive: true }); writeJsonAtomic(SUMC_FILE, sumCache); } catch (e) { logger.warn("STORAGE", "Gagal menyimpan cache ringkasan", { err: e, code: "SUMCACHE_SAVE_FAILED" }); }
 }
 async function mapReduce(c, name, text, q) {
   const size = Math.floor(CC() * 0.6), chunks = [];
@@ -3144,7 +3154,7 @@ function outline(txt, ext = "js") {
 function codeMapText(abs, maxChars = 5000) {
   const files = [];
   const walk = (p, depth) => { if (depth > 4 || files.length > 150) return; for (const e of fs.readdirSync(p, { withFileTypes: true })) { if (SKIP.has(e.name) || e.name.startsWith(".") || e.name === "__pycache__") continue; const f = path.join(p, e.name); if (e.isDirectory()) walk(f, depth + 1); else if (SYM_EXT[extOf(e.name)]) files.push(f); } };
-  try { walk(abs, 0); } catch {}
+  try { walk(abs, 0); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3157)", { err: e }); }
   let out = "";
   for (const f of files) {
     let t;
@@ -3198,7 +3208,7 @@ Object.assign(CMDS, {
     try { abs = safePath(dir, rel); } catch (e) { return "Path tidak valid."; }
     if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) return `Sebutkan folder proyek di folder kerja, contoh: ${PREFIX}petakode proyek_saya`;
     const map = codeMapText(abs, 6000);
-    try { fs.writeFileSync(path.join(abs, "PETA_KODE.md"), `# Peta kode\n\n${map}`); } catch {}
+    try { fs.writeFileSync(path.join(abs, "PETA_KODE.md"), `# Peta kode\n\n${map}`); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3211)", { err: e }); }
     return `🗺️ *Peta kode ${rel}*\n${map}\n_(juga disimpan sebagai PETA_KODE.md di folder itu)_`;
   }),
 });
@@ -3209,7 +3219,7 @@ function loadJson(file) {
   for (const f of [file, file + ".bak"]) {
     try { if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) {
       console.error(`File data rusak (${path.basename(f)}): ${e.message}`);
-      try { fs.renameSync(f, f + ".corrupt-" + Date.now()); } catch {}
+      try { fs.renameSync(f, f + ".corrupt-" + Date.now()); } catch (e2) { logger.warn("STORAGE", "Gagal memindahkan berkas database rusak", { err: e2, file: path.basename(f) }); }
     }
   }
   return {};
@@ -3218,13 +3228,13 @@ function writeJsonAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(obj));
-  try { if (fs.existsSync(file) && (!fs.existsSync(file + ".bak") || Date.now() - fs.statSync(file + ".bak").mtimeMs > 300000)) fs.copyFileSync(file, file + ".bak"); } catch {}
+  try { if (fs.existsSync(file) && (!fs.existsSync(file + ".bak") || Date.now() - fs.statSync(file + ".bak").mtimeMs > 300000)) fs.copyFileSync(file, file + ".bak"); } catch (e) { logger.warn("STORAGE", "Gagal membuat cadangan .bak database", { err: e, file: path.basename(file), action: "Cek ruang disk & izin folder data/." }); }
   fs.renameSync(tmp, file);
 }
 const ERRS = [];
 const _ce = console.error;
-console.error = (...a) => { try { ERRS.push(new Date().toISOString().slice(11, 19) + " " + redact(a.map((x) => x?.message || String(x)).join(" ")).slice(0, 300)); if (ERRS.length > 40) ERRS.shift(); } catch {} _ce(...a); };
-process.on("uncaughtException", (e) => console.error("uncaughtException:", e?.stack || e));
+console.error = (...a) => { try { ERRS.push(new Date().toISOString().slice(11, 19) + " " + redact(a.map((x) => x?.message || String(x)).join(" ")).slice(0, 300)); if (ERRS.length > 40) ERRS.shift(); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3236)", { err: e }); } _ce(...a); };
+process.on("uncaughtException", (e) => logger.fatal("PROCESS", "Exception tidak tertangani (proses tetap berjalan)", { err: e instanceof Error ? e : new Error(String(e)), code: "UNCAUGHT_EXCEPTION", action: "Perbaiki sumber error (lihat Location & Stack). Systemd/PM2 akan me-restart bila proses mati." }));
 const withTimeout = (p, ms) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error("Perintah terlalu lama")), ms); })]).finally(() => clearTimeout(t)); };
 const sha = (b) => nodeCrypto.createHash("sha1").update(b).digest("hex");
 
@@ -3305,7 +3315,7 @@ for (const [cmd, ttl] of [["cuaca", 600], ["kurs", 600], ["kripto", 60], ["berit
 const TIME_SENS = /\b(hari ini|sekarang|besok|kemarin|terbaru|terkini|barusan|tadi|saat ini|minggu ini|bulan ini|tahun ini|harga|skor|cuaca|kurs|jam berapa|tanggal)\b/i;
 const PERSONAL = /\b(aku|saya|gue|gw|ku|kamu|anda|kita|namaku|punyaku|milikku)\b/i;
 function pushHistory(c, q, a) {
-  try { aiBrain.remember(c.key, q, a); } catch {}
+  try { aiBrain.remember(c.key, q, a); } catch (e) { logger.warn("AI", "Gagal mencatat cache-hit ke memori AI", { err: e }); }
   if (providers().length) { const h = cloudHist.get(c.key) || []; cloudHist.set(c.key, [...h, { role: "user", content: q }, { role: "assistant", content: a }].slice(-cfg.cloudHistory)); }
   else { const h = sessions.get(c.key) || []; h.push({ type: "user", text: q }, { type: "model", response: [a] }); sessions.set(c.key, h.slice(-cfg.maxHistory)); }
 }
@@ -3379,15 +3389,18 @@ function wipeUser(n) {
   kb.qa = kb.qa.filter((p) => p.owner !== n);
   for (const m of [sessions, cloudHist, lastDoc, lastBerkas, mediaRefs]) for (const k of [...m.keys()]) if (String(k).includes(n)) m.delete(k);
   for (const k of Object.keys(db.convSum || {})) if (k.includes(n)) delete db.convSum[k];
-  try { aiBrain.clearMatching(n); } catch {}
-  try { fs.rmSync(path.join(SB_ROOT, n), { recursive: true, force: true }); } catch {}
-  try { fs.rmSync(userDirOf(n), { recursive: true, force: true }); } catch {}
+  try { aiBrain.clearMatching(n); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3392)", { err: e }); }
+  try { fs.rmSync(path.join(SB_ROOT, n), { recursive: true, force: true }); } catch (e) { logger.error("PRIVACY", "Gagal menghapus data sandbox pengguna", { err: e, code: "USER_DATA_DELETE_FAILED", action: "Hapus manual folder sandbox pengguna tsb." }); }
+  try { fs.rmSync(userDirOf(n), { recursive: true, force: true }); } catch (e) { logger.error("PRIVACY", "Gagal menghapus folder data pengguna", { err: e, code: "USER_DATA_DELETE_FAILED", action: "Hapus manual folder pengguna tsb." }); }
   userDirCache.delete(n); TOUCHED.delete(n);
   for (const k of [...LOGBUF.keys()]) if (k.startsWith(n + "|")) LOGBUF.delete(k);
   saveDb(); saveKb();
 }
 const numArg = (s) => String(s || "").replace(/\D/g, "");
-const ownerOnly = (fn) => (c) => (c.isOwner ? fn(c) : null);
+// Perintah yang memeriksa c.isOwner sendiri (tanpa ownerOnly) dan sengaja diam untuk non-owner.
+const OWNER_INTERNAL = new Set(["ban", "unban", "cabutkode", "izinkode", "sandbox"]);
+// Non-owner memanggil perintah owner: sengaja diam (desain), tetapi dicatat agar tidak tampak seperti bug.
+const ownerOnly = (fn) => (c) => { if (c.isOwner) return fn(c); { const st = als.getStore(); if (st) st.ownerDenied = true; } logger.info("WHATSAPP", "Perintah khusus owner diabaikan (pengirim bukan owner)", { code: "OWNER_ONLY_DENIED", perintah: c.cmdName, dari: nomor(c.sender) }); return null; };
 
 Object.assign(CMDS, {
   profil: (c) => profilText(nomor(c.sender)),
@@ -3437,14 +3450,14 @@ Object.assign(CMDS, {
     wipeUser(n);
     return `🧹 Data ${n} dihapus.`;
   }),
-  hapuscache: ownerOnly(() => { const n = Object.keys(CACHE).length; for (const k of Object.keys(CACHE)) { if (CACHE[k].f) fs.rm(path.join(CACHE_DIR, CACHE[k].f), () => {}); delete CACHE[k]; } sumCache = {}; try { writeJsonAtomic(SUMC_FILE, sumCache); } catch {} cacheDirty = true; return `🧹 ${n} entri cache dihapus.`; }),
+  hapuscache: ownerOnly(() => { const n = Object.keys(CACHE).length; for (const k of Object.keys(CACHE)) { if (CACHE[k].f) fs.rm(path.join(CACHE_DIR, CACHE[k].f), () => {}); delete CACHE[k]; } sumCache = {}; try { writeJsonAtomic(SUMC_FILE, sumCache); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3450)", { err: e }); } cacheDirty = true; return `🧹 ${n} entri cache dihapus.`; }),
   errorlog: ownerOnly(() => (ERRS.length ? "🪵 *Error terakhir*\n" + ERRS.slice(-15).join("\n") : "Tidak ada error tercatat 🎉")),
   cekdiri: ownerOnly(async () => {
     const chk = async (name, m) => { try { await import(m); return `✅ ${name}`; } catch (e) { return `⚠️ ${name}: tidak terpasang`; } };
     const L = [context ? "✅ Model AI lokal siap" : providers().length ? "ℹ️ Model lokal mati (cloud aktif)" : "⚠️ Tidak ada model AI aktif", FFMPEG ? "✅ ffmpeg" : "⚠️ ffmpeg tidak ada (suara/stiker/edit mati)"];
     for (const [n, m] of [["transformers (suara/gambar/arti)", "@huggingface/transformers"], ["tesseract.js (OCR)", "tesseract.js"], ["unpdf (PDF)", "unpdf"], ["docx", "docx"], ["pdfkit", "pdfkit"], ["exceljs", "exceljs"], ["pptxgenjs", "pptxgenjs"], ["resvg (desain gambar)", "@resvg/resvg-js"], ["fflate (zip)", "fflate"]]) L.push(await chk(n, m));
     L.push(findFonts().length ? "✅ font gambar" : "⚠️ font DejaVu tidak ditemukan (teks pada gambar tidak tampil)");
-    let disk = "?"; try { const st = fs.statfsSync("."); disk = Math.round((st.bavail * st.bsize) / 1048576) + " MB bebas"; } catch {}
+    let disk = "?"; try { const st = fs.statfsSync("."); disk = Math.round((st.bavail * st.bsize) / 1048576) + " MB bebas"; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3457)", { err: e }); }
     const tot = cacheStats.hit + cacheStats.miss;
     return `🩺 *Cek kesehatan bot*\n${L.join("\n")}\n\nRAM bot: ${Math.round(process.memoryUsage().rss / 1048576)} MB • Disk: ${disk}\nAntrean AI: ${pending} • Pengguna: ${new Set([...Object.keys(db.users).map(nomor), ...Object.keys(db.usage)]).size}\nCache: ${Object.keys(CACHE).length} entri, ${tot ? Math.round((cacheStats.hit / tot) * 100) : 0}% terpakai ulang\nUji mandiri saat start: ${SELFTEST.fail.length ? "⚠️ gagal: " + SELFTEST.fail.join(", ") : "✅ " + SELFTEST.ok + " lulus"}\nError terakhir: ${ERRS.length ? ERRS[ERRS.length - 1] : "tidak ada"}`;
   }),
@@ -3568,10 +3581,15 @@ function wrapSock(sock) {
   const send = sock.sendMessage.bind(sock), pres = sock.sendPresenceUpdate.bind(sock), read = sock.readMessages?.bind(sock);
   const blocked = (jid) => !als.getStore()?.bypass && silencedBy(jid);
   sock.sendMessage = async (jid, content, ...rest) => {
-    if (blocked(jid)) return null;
+    if (blocked(jid)) { logger.debug("WHATSAPP", "Pesan ditahan: chat sedang disenyapkan (silent)", { ke: jid, code: "CHAT_SILENCED" }); return null; }
     const c2 = redactContent(content);
-    const r = await send(jid, c2, ...rest);
-    try { logOut(jid, c2); } catch {}
+    const kind = c2 && typeof c2 === "object" ? Object.keys(c2).find((k) => !["mentions", "contextInfo", "caption", "mimetype", "fileName", "ptt"].includes(k)) || "?" : "?";
+    const t0 = Date.now();
+    let r;
+    try { r = await send(jid, c2, ...rest); }
+    catch (e) { logger.fail("WHATSAPP", e, { fn: "sendMessage", message: "Pesan GAGAL dikirim", code: "WA_SEND_FAILED", jenis: kind, ke: jid, action: "Cek koneksi WhatsApp (log 'Koneksi terputus') / apakah nomor tujuan valid." }); throw e; }
+    if (kind !== "react") { const st = als.getStore(); if (st) st.sent = (st.sent || 0) + 1; logger.info("WHATSAPP", "Pesan terkirim", { jenis: kind, ke: jid, ms: Date.now() - t0 }); }
+    try { logOut(jid, c2); } catch (e) { logger.debug("WHATSAPP", "logOut gagal", { err: e }); }
     return r;
   };
   sock.sendPresenceUpdate = async (type, jid) => (blocked(jid) ? undefined : pres(type, jid));
@@ -3616,7 +3634,7 @@ function floodCheck(n, now = Date.now()) {
   f.strikes++;
   if (f.strikes >= cfg.floodBanStrikes && !db.banned.includes(n)) {
     db.banned.push(n); saveDb();
-    sockRef?.sendMessage(OWNER + "@s.whatsapp.net", { text: `🚨 ${n} otomatis dilarang karena spam berulang (${f.strikes}x). Buka: ${PREFIX}unban ${n}` }).catch(() => {});
+    sockRef?.sendMessage(OWNER + "@s.whatsapp.net", { text: `🚨 ${n} otomatis dilarang karena spam berulang (${f.strikes}x). Buka: ${PREFIX}unban ${n}` }).catch(logger.swallow("notifikasi owner: auto-ban", "warn"));
     return "ban";
   }
   return "baru";
@@ -3663,7 +3681,7 @@ async function runBroadcast(c) {
   }
   const stopped = BC.stop;
   BC.running = false; BC.text = null;
-  await c.sock.sendMessage(c.jid, { text: `${stopped ? "⏹️ Siaran dihentikan" : "✅ Siaran selesai"}: berhasil ${ok}, gagal/dilewati ${fail}.` }).catch(() => {});
+  await c.sock.sendMessage(c.jid, { text: `${stopped ? "⏹️ Siaran dihentikan" : "✅ Siaran selesai"}: berhasil ${ok}, gagal/dilewati ${fail}.` }).catch(logger.swallow("index.js:3681"));
 }
 
 const targetJid = (c) => {
@@ -3707,7 +3725,7 @@ Object.assign(CMDS, {
     const j = targetJid(c);
     if (!j) return c.usage("bukaarsip 628123456789");
     const lm = lastMsgs.get(j);
-    if (lm) await c.sock.chatModify({ archive: false, lastMessages: [lm] }, j).catch(() => {});
+    if (lm) await c.sock.chatModify({ archive: false, lastMessages: [lm] }, j).catch(logger.swallow("index.js:3725"));
     applyChat({ id: j, archived: false });
     return `📂 ${nomor(j)} dikeluarkan dari arsip.`;
   }),
@@ -3722,7 +3740,7 @@ Object.assign(CMDS, {
   bukabisu: ownerOnly(async (c) => {
     const j = targetJid(c);
     if (!j) return c.usage("bukabisu 628123456789");
-    await c.sock.chatModify({ mute: null }, j).catch(() => {});
+    await c.sock.chatModify({ mute: null }, j).catch(logger.swallow("index.js:3740"));
     applyChat({ id: j, muteEndTime: null });
     return `🔔 Bisu ${nomor(j)} dibuka.`;
   }),
@@ -3786,7 +3804,7 @@ const OWNER_HELP =
 
 // ---------- SISTEM, GITHUB, GAYA OTOMATIS, ARSIP PENGGUNA ----------
 const START_AT = Date.now();
-const readFirst = (...files) => { for (const f of files) { try { return fs.readFileSync(f, "utf8").trim(); } catch {} } return ""; };
+const readFirst = (...files) => { for (const f of files) { try { return fs.readFileSync(f, "utf8").trim(); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3804)", { err: e }); } } return ""; };
 
 // ---- Rahasia: tidak pernah tampil di chat, log, atau output ----
 const GH_TOKEN = String(process.env.GITHUB_TOKEN || cfg.githubToken || "").trim();
@@ -3817,7 +3835,7 @@ function cgroupLimits() {
 function sysFacts() {
   const cg = cgroupLimits();
   let disk = null;
-  try { const st = fs.statfsSync("."); disk = Math.round((st.bavail * st.bsize) / 1048576); } catch {}
+  try { const st = fs.statfsSync("."); disk = Math.round((st.bavail * st.bsize) / 1048576); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3835)", { err: e }); }
   return { os: `${os.type()} ${os.release()}`, arch: os.arch(), cores: os.cpus().length || HOST.cores, cpuLimit: cg.cpu, memLimitMB: cg.mem || Math.round(os.totalmem() / 1048576), memUsedMB: Math.round(process.memoryUsage().rss / 1048576), node: process.version, uptimeMin: Math.round((Date.now() - START_AT) / 60000), diskFreeMB: disk };
 }
 const envLine = () => { const f = sysFacts(); return `${f.os} ${f.arch}, ${f.cpuLimit || f.cores} core CPU, RAM ${f.memLimitMB} MB, Node ${f.node}`; };
@@ -3894,7 +3912,7 @@ async function gh(method, url, body) {
   const r = await fetch("https://api.github.com" + url, { method, headers: { authorization: `Bearer ${GH_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "wa-ai-bot", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60000) });
   const t = await r.text();
   let j = null;
-  try { j = t ? JSON.parse(t) : null; } catch {}
+  try { j = t ? JSON.parse(t) : null; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:3912)", { err: e }); }
   if (!r.ok) { const e = new Error(`GitHub ${r.status}: ${j?.message || t.slice(0, 120)}`); e.status = r.status; throw e; }
   return j;
 }
@@ -3997,7 +4015,7 @@ async function ghRequest(c, args) {
   const detail = `Repo: ${repo} • Cabang: ${req.branch}\n${files.length} file, ${(total / 1048576).toFixed(2)} MB\n${list}`;
   logAct(n, req.name, `permintaan upload GitHub → ${repo} (${files.length} file)`);
   if (c.isOwner) return `🔐 *Konfirmasi upload GitHub*\n${detail}\n\nKode izin (sekali pakai, 10 menit): *${code}*\nKetik: ${PREFIX}kodegh ${code}\nBatal: ${PREFIX}github batal`;
-  await sockRef?.sendMessage(OWNER + "@s.whatsapp.net", { text: `🔐 *Permintaan upload GitHub*\nDari: ${req.name || "-"} (${n})\n${detail}\n\nKode izin: *${code}* (sekali pakai, 10 menit)\nBerikan kode ini ke yang bersangkutan jika kamu setuju. Tolak: ${PREFIX}github tolak ${code}` }).catch(() => {});
+  await sockRef?.sendMessage(OWNER + "@s.whatsapp.net", { text: `🔐 *Permintaan upload GitHub*\nDari: ${req.name || "-"} (${n})\n${detail}\n\nKode izin: *${code}* (sekali pakai, 10 menit)\nBerikan kode ini ke yang bersangkutan jika kamu setuju. Tolak: ${PREFIX}github tolak ${code}` }).catch((e) => logger.fail("COMMAND", e, { fn: "githubRequest", message: "Permintaan izin upload GitHub GAGAL dikirim ke owner", code: "OWNER_NOTIFY_FAILED", level: "warn" }));
   return `🔐 Untuk mengunggah ke GitHub aku butuh *kode izin* dari owner.\nPermintaanmu (${files.length} file → ${repo}) sudah kukirim ke owner. Setelah owner memberimu kode 6 digit, kirim:\n${PREFIX}kodegh <kode>\n(Kode berlaku 10 menit dan hanya sekali pakai.)`;
 }
 
@@ -4057,7 +4075,7 @@ function userDirOf(n, name) {
     const found = fs.readdirSync(USERS_DIR).find((x) => x.endsWith("_" + n));
     d = path.join(USERS_DIR, found || want);
   }
-  if (namedOk && path.basename(d) !== want && fs.existsSync(d)) { const nd = path.join(USERS_DIR, want); if (!fs.existsSync(nd)) { try { fs.renameSync(d, nd); d = nd; } catch {} } }
+  if (namedOk && path.basename(d) !== want && fs.existsSync(d)) { const nd = path.join(USERS_DIR, want); if (!fs.existsSync(nd)) { try { fs.renameSync(d, nd); d = nd; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4075)", { err: e }); } } }
   for (const sub of ["chat", "aktivitas", "file"]) fs.mkdirSync(path.join(d, sub), { recursive: true });
   userDirCache.set(n, d);
   return d;
@@ -4097,7 +4115,7 @@ function logOut(jid, content) {
 function writeProfile(n, name) {
   const d = userDirOf(n, name), f = path.join(d, "profil.json");
   let old = {};
-  try { old = JSON.parse(fs.readFileSync(f, "utf8")); } catch {}
+  try { old = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { if (e.code !== "ENOENT") logger.warn("STORAGE", "Berkas log lama tidak terbaca; dimulai dari kosong", { err: e, file: path.basename(f) }); }
   const key = Object.keys(db.users).find((k) => nomor(k) === n), u = db.users[key] || {};
   fs.writeFileSync(f, JSON.stringify({ nomor: n, nama: name || u.name || old.nama || "", tingkat: tierOf(n), pertama_terlihat: old.pertama_terlihat || new Date().toISOString(), terakhir_terlihat: new Date().toISOString(), bahasa: u.lang || "id", persona: u.persona || null, gaya_terdeteksi: key ? styleBucket(key) : null, gaya_otomatis: u.autoStyle !== false, simpan_riwayat: !db.noLog.includes(n) }, null, 2));
   fs.writeFileSync(path.join(d, "data.json"), JSON.stringify({ fakta: u.facts || [], catatan: key ? db.notes[key] || [] : [], pengingat: db.reminders.filter((r) => nomor(r.who) === n), kuota_hari_ini: db.usage[n] || {}, ringkasan_chat: Object.entries(db.convSum || {}).filter(([k]) => k.includes(n)).map(([k, v]) => ({ chat: k, ringkasan: v })), dokumen_pribadi: kb.docs.filter((x) => x.owner === n).map((x) => x.title), tanya_jawab_pribadi: kb.qa.filter((p) => p.owner === n) }, null, 2));
@@ -4122,7 +4140,7 @@ function cleanupUserLogs() {
       for (const sub of ["chat", "aktivitas"]) { const dd = path.join(USERS_DIR, u, sub); if (fs.existsSync(dd)) for (const f of fs.readdirSync(dd)) { const p = path.join(dd, f), st = fs.statSync(p); files.push({ p, t: st.mtimeMs, s: st.size }); } }
       files.sort((a, b) => a.t - b.t);
       let total = files.reduce((a, f) => a + f.s, 0);
-      for (const f of files) { if ((ret && Date.now() - f.t > ret) || total > limit) { try { fs.rmSync(f.p); total -= f.s; } catch {} } }
+      for (const f of files) { if ((ret && Date.now() - f.t > ret) || total > limit) { try { fs.rmSync(f.p); total -= f.s; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4140)", { err: e }); } } }
     }
   } catch (e) { console.error("bersihkan log:", e.message); }
 }
@@ -4474,7 +4492,7 @@ async function execWaAction(c, a) {
       case "group_create": {
         if (!a.name) return 'Sebutkan nama grupnya, mis. "buat grup Belajar Bareng dengan anggota 628123..., 628456..."';
         const md = await sock.groupCreate(a.name.slice(0, 100), a.numbers.map(jidOfNum));
-        let link = ""; try { link = "\nTautan: https://chat.whatsapp.com/" + (await sock.groupInviteCode(md.id)); } catch {}
+        let link = ""; try { link = "\nTautan: https://chat.whatsapp.com/" + (await sock.groupInviteCode(md.id)); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4492)", { err: e }); }
         note(`buat grup ${a.name}`); return `✅ Grup *${a.name}* dibuat (${a.numbers.length} anggota diundang).${link}`;
       }
       case "groups": {
@@ -4494,7 +4512,7 @@ async function execWaAction(c, a) {
       case "me": {
         const u = sock.user || {};
         let about = "";
-        try { const st = await sock.fetchStatus(me); const x = Array.isArray(st) ? st[0] : st; about = x?.status?.status || x?.status || ""; } catch {}
+        try { const st = await sock.fetchStatus(me); const x = Array.isArray(st) ? st[0] : st; about = x?.status?.status || x?.status || ""; } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4512)", { err: e }); }
         const groups = Object.keys(await sock.groupFetchAllParticipating().catch(() => ({}))).length;
         return `📱 *Akun WhatsApp bot*\nNama: ${u.name || "-"}\nNomor: ${nomor(u.id)}\nInfo: ${about || "-"}\nGrup: ${groups}${db.lastStatus ? "\nStatus terakhir: " + new Date(db.lastStatus.at).toISOString().replace("T", " ").slice(0, 16) + " UTC" : ""}`;
       }
@@ -4693,19 +4711,19 @@ let lastMemWarn = 0;
 setInterval(async () => {
   const lim = HOST.memMB, rss = process.memoryUsage().rss / 1048576;
   if (!lim || rss < lim * 0.9) return;
-  for (const p of pipes.values()) { try { await p.dispose?.(); } catch {} }
+  for (const p of pipes.values()) { try { await p.dispose?.(); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4711)", { err: e }); } }
   pipes.clear();
   VC.clear();
   if (Date.now() - lastMemWarn > 3600e3) {
     lastMemWarn = Date.now();
     console.error(`Memori tinggi (${Math.round(rss)}/${lim} MB): model media dibuang dari RAM.`);
-    sockRef?.sendMessage(OWNER + "@s.whatsapp.net", { text: `⚠️ Memori bot tinggi (${Math.round(rss)} dari ${lim} MB). Model media dibuang dari RAM; pertimbangkan model lebih kecil.` }).catch(() => {});
+    sockRef?.sendMessage(OWNER + "@s.whatsapp.net", { text: `⚠️ Memori bot tinggi (${Math.round(rss)} dari ${lim} MB). Model media dibuang dari RAM; pertimbangkan model lebih kecil.` }).catch(logger.swallow("index.js:4717"));
   }
 }, 30000).unref();
 
 function flushNow() {
-  try { flushLogs(); } catch {}
-  try { aiBrain.flush(); } catch {}
+  try { flushLogs(); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4722)", { err: e }); }
+  try { aiBrain.flush(); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4723)", { err: e }); }
   for (const [f, o] of [[DB_FILE, db], [KB_FILE, kb], [CACHE_FILE, CACHE], [SUMC_FILE, sumCache]]) { try { writeJsonAtomic(f, o); } catch (e) { _ce("simpan:", e.message); } }
 }
 let shuttingDown = false;
@@ -4716,7 +4734,7 @@ function shutdown(sig) {
   flushNow();
   setTimeout(() => process.exit(0), 300);
 }
-for (const sg of ["SIGTERM", "SIGINT", "SIGHUP"]) { try { process.on(sg, () => shutdown(sg)); } catch {} }
+for (const sg of ["SIGTERM", "SIGINT", "SIGHUP"]) { try { process.on(sg, () => shutdown(sg)); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4734)", { err: e }); } }
 
 function preflight() {
   const warn = [];
@@ -4757,7 +4775,7 @@ const busy = new Set();
 const lastUse = new Map();
 
 async function start() {
-  if (sockRef) { try { sockRef.ev.removeAllListeners(); sockRef.end?.(undefined); } catch {} }
+  if (sockRef) { try { sockRef.ev.removeAllListeners(); sockRef.end?.(undefined); } catch (e) { logger.debug("SWALLOWED", "error diabaikan (index.js:4775)", { err: e }); } }
   const { state, saveCreds } = await useMultiFileAuthState("session");
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({
@@ -4791,28 +4809,28 @@ async function start() {
   sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
     if (connection) { connState = connection; lastStateAt = Date.now(); }
     if (connection === "open") {
-      console.log("Bot WhatsApp terhubung.");
+      logger.info("WHATSAPP", "Bot WhatsApp terhubung.", { aiOllama: aiBrain.enabled });
       reconnectN = 0;
       syncBlocklist(sock);
       if (!armed) { armed = true; db.reminders.forEach(schedule); }
     }
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
-      if (code === DisconnectReason.loggedOut) console.log("Sesi keluar. Hapus folder 'session' lalu restart server.");
-      else scheduleReconnect(code);
+      if (code === DisconnectReason.loggedOut) logger.fatal("WHATSAPP", "Sesi keluar. Hapus folder 'session' lalu restart server.", { code: "WA_LOGGED_OUT", statusCode: code, reason: "Perangkat tertaut dihapus dari ponsel / sesi tidak valid.", action: "Hapus folder session/ lalu jalankan ulang untuk pairing baru." });
+      else { logger.warn("WHATSAPP", "Koneksi WhatsApp terputus; akan menyambung ulang", { fn: "connection.update", code: "WA_DISCONNECTED", statusCode: code, reason: lastDisconnect?.error?.message, action: "Otomatis reconnect; bila berulang cek internet VPS." }); scheduleReconnect(code); }
     }
   });
   sock.ev.on("call", async (calls) => {
     if (!cfg.rejectCalls) return;
     for (const cl of calls) {
       if (cl.status !== "offer") continue;
-      await sock.rejectCall(cl.id, cl.from).catch(() => {});
-      await sock.sendMessage(cl.from, { text: `📵 Maaf, bot belum bisa menerima telepon. Kirim pesan, atau pakai ${PREFIX}vai <pertanyaan> untuk jawaban berbentuk voice note 🎙️` }).catch(() => {});
+      await sock.rejectCall(cl.id, cl.from).catch(logger.swallow("index.js:4824"));
+      await sock.sendMessage(cl.from, { text: `📵 Maaf, bot belum bisa menerima telepon. Kirim pesan, atau pakai ${PREFIX}vai <pertanyaan> untuk jawaban berbentuk voice note 🎙️` }).catch(logger.swallow("index.js:4825"));
     }
   });
   sock.ev.on("messages.upsert", ({ messages, type }) => {
     if (type !== "notify") return;
-    for (const m of messages) als.run({ bypass: false }, () => handle(sock, m).catch((e) => console.error(e)));
+    for (const m of messages) als.run({ bypass: false }, () => handle(sock, m).catch((e) => logger.fail("WHATSAPP", e, { fn: "handle", message: "Handler pesan gagal di luar try/catch utama", code: "HANDLER_CRASH" })));
   });
 }
 
@@ -4856,25 +4874,26 @@ async function handle(sock, m) {
   } else return;
 
   const fn = CMDS[name];
-  if (!fn) return;
+  if (!fn) { logger.info("WHATSAPP", "Pesan diabaikan: perintah tidak dikenal", { code: "UNKNOWN_COMMAND", dari: n, perintah: String(name).slice(0, 30), tipe: isGroup ? "grup" : "privat" }); return; }
+  logger.info("WHATSAPP", "Pesan masuk", { dari: n, tipe: isGroup ? "grup" : "privat", perintah: name, media: hasMedia || undefined, panjang: text.length });
   logLine(n, m.pushName, "chat", `◀ ${describeIncoming(m, text)}${isGroup ? " (grup)" : ""}`);
   if (name === "ai" && args) updateStyle(sender, args);
   if (hasMedia && cfg.saveMedia === true) saveIncomingMedia(sock, m, n, m.pushName).catch((e) => console.error("simpan media:", e.message));
 
   if (!isOwner) {
-    if (Date.now() - (lastUse.get(sender) || 0) < cfg.cooldownSec * 1000) return;
+    if (Date.now() - (lastUse.get(sender) || 0) < cfg.cooldownSec * 1000) { logger.info("WHATSAPP", "Pesan tidak diproses: masih dalam cooldown", { code: "COOLDOWN", dari: n, perintah: name, cooldownDtk: cfg.cooldownSec }); return; }
     lastUse.set(sender, Date.now());
   }
 
   const reply = (t) => sock.sendMessage(jid, { text: t }, { quoted: m });
-  if (await entryGates({ jid, n, isOwner, isGroup, reply })) return;
-  if (busy.has(sender)) return reply("Sabar ya, permintaan sebelumnya masih diproses ⏳");
+  if (await entryGates({ jid, n, isOwner, isGroup, reply })) { logger.info("WHATSAPP", "Pesan dihentikan oleh gerbang masuk (ban/jam istirahat/flood/dll.)", { code: "ENTRY_GATE", dari: n, perintah: name }); return; }
+  if (busy.has(sender)) { logger.info("WHATSAPP", "Pesan ditolak: permintaan sebelumnya dari pengguna ini masih berjalan", { code: "USER_BUSY", dari: n, perintah: name }); return reply("Sabar ya, permintaan sebelumnya masih diproses ⏳"); }
   const kind = KIND[name];
-  if (kind && !isOwner) { const qe = quotaCheck(n, kind); if (qe) return reply(qe); }
+  if (kind && !isOwner) { const qe = quotaCheck(n, kind); if (qe) { logger.info("WHATSAPP", "Pesan ditolak: kuota habis", { code: "QUOTA_EXCEEDED", dari: n, perintah: name, jenisKuota: kind }); return reply(qe); } }
 
   const qm = m.message.extendedTextMessage?.contextInfo?.quotedMessage;
   const ctx = {
-    sock, m, jid, sender, isGroup, isOwner, args, reply,
+    sock, m, jid, sender, isGroup, isOwner, args, reply, cmdName: name,
     key: isGroup ? `${jid}:${sender}` : jid,
     quoted: qm?.conversation || qm?.extendedTextMessage?.text || qm?.imageMessage?.caption || "",
     usage: (ex) => `Contoh: ${PREFIX}${ex}`,
@@ -4882,34 +4901,42 @@ async function handle(sock, m) {
 
   busy.add(sender);
   try {
-    if (cfg.markRead) sock.readMessages([m.key]).catch(() => {});
+    if (cfg.markRead) sock.readMessages([m.key]).catch(logger.swallow("markRead"));
     if (!isOwner && cfg.humanDelayMs) await new Promise((r) => setTimeout(r, 300 + Math.random() * cfg.humanDelayMs));
-    const t0 = Date.now();
+    const t0 = Date.now(), sent0 = als.getStore()?.sent || 0;
+    logger.info("WHATSAPP", "Mulai memproses perintah", { perintah: name, dari: n, antreanAI: aiBrain.busy() || undefined });
     const longJob = !!kind || LONG_CMDS.has(name);
-    if (cfg.reactions && longJob) sock.sendMessage(jid, { react: { text: "⏳", key: m.key } }).catch(() => {});
+    if (cfg.reactions && longJob) sock.sendMessage(jid, { react: { text: "⏳", key: m.key } }).catch(logger.swallow("reaksi ⏳"));
     await sock.sendPresenceUpdate("composing", jid);
     const out = await withTimeout(fn(ctx), 30 * 60 * 1000);
     if (kind) quotaUse(n, kind);
     countCmd(name);
     logAct(n, m.pushName, `.${name} ${String(args).slice(0, 120)} ✓ ${Date.now() - t0}ms`);
-    if (cfg.reactions && longJob) sock.sendMessage(jid, { react: { text: "✅", key: m.key } }).catch(() => {});
+    if (cfg.reactions && longJob) sock.sendMessage(jid, { react: { text: "✅", key: m.key } }).catch(logger.swallow("reaksi ✅"));
+    if (!out || !String(out).trim()) {
+      if (!isOwner && OWNER_INTERNAL.has(name)) logger.info("WHATSAPP", "Perintah khusus owner diabaikan (pengirim bukan owner)", { code: "OWNER_ONLY_DENIED", perintah: name, dari: n });
+      else if ((als.getStore()?.sent || 0) === sent0 && !als.getStore()?.ownerDenied) logger.warn("WHATSAPP", "Perintah selesai tetapi tidak ada balasan yang dikirim ke pengguna", { fn: name, code: "EMPTY_RESPONSE", dari: n, reason: "Handler perintah mengembalikan respons kosong dan tidak mengirim pesan sendiri.", action: `Periksa CMDS.${name} di index.js (apakah semua jalur mengembalikan teks).` });
+    } else if (typeof out !== "string") logger.warn("WHATSAPP", "Perintah mengembalikan nilai bukan teks", { fn: name, code: "NON_TEXT_RESPONSE", tipe: typeof out });
+    logger.info("WHATSAPP", "Perintah selesai", { perintah: name, ms: Date.now() - t0 });
     if (out) await reply(out);
     const v = db.users[sender]?.voice;
     if (out && name === "ai" && FFMPEG && v?.on) {
-      await sendVoice(ctx, cleanAns(out), v.efek, v.lang).catch((e) => console.error("VN:", e.message));
+      await sendVoice(ctx, cleanAns(out), v.efek, v.lang).catch((e) => logger.fail("COMMAND", e, { fn: "sendVoice", message: "Gagal membuat/mengirim voice note", level: "warn" }));
     }
   } catch (e) {
     logAct(n, m.pushName, `.${name} ✗ ${redact(e.message)}`);
-    if (cfg.reactions) sock.sendMessage(jid, { react: { text: "❌", key: m.key } }).catch(() => {});
-    if (e.message === "KUOTA") await reply(quotaCheck(n, "ai") || `Kuota token AI harianmu habis. Cek: ${PREFIX}kuota`);
-    else if (e.message === "BUSY") await reply("AI lagi ramai, coba lagi sebentar ya 🙏");
-    else {
-      console.error(`Error .${name}:`, e.message);
-      await reply("Lagi bermasalah, coba lagi sebentar ya 🙏");
-    }
+    if (cfg.reactions) sock.sendMessage(jid, { react: { text: "❌", key: m.key } }).catch(logger.swallow("reaksi ❌"));
+    const cls = logger.fail("COMMAND", e, { fn: name, message: `Perintah .${name} gagal`, perintah: name, dari: n, tipe: isGroup ? "grup" : "privat" });
+    let note;
+    if (e.message === "KUOTA") note = quotaCheck(n, "ai") || `Kuota token AI harianmu habis. Cek: ${PREFIX}kuota`;
+    else if (e.message === "BUSY") note = "AI lagi ramai, coba lagi sebentar ya 🙏";
+    else if (cls.code === "AI_UNAVAILABLE") note = "Fitur AI sedang tidak tersedia (mesin AI belum aktif). Coba lagi beberapa saat lagi ya 🙏";
+    else if (cls.code === "AI_TIMEOUT") note = "AI butuh waktu terlalu lama untuk menjawab. Coba lagi, atau pecah pertanyaannya jadi lebih singkat 🙏";
+    else note = "Lagi bermasalah, coba lagi sebentar ya 🙏";
+    await reply(note).catch((e2) => logger.fail("WHATSAPP", e2, { fn: "handle", message: "Gagal mengirim pesan error ke pengguna", code: "WA_SEND_FAILED" }));
   } finally {
     busy.delete(sender);
-    sock.sendPresenceUpdate("paused", jid).catch(() => {});
+    sock.sendPresenceUpdate("paused", jid).catch(logger.swallow("presence paused"));
   }
 }
 

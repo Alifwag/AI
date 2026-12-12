@@ -132,7 +132,7 @@
     "retries": 1,
     "keepAlive": "10m",
     "queueMax": 6,
-    "maxInputChars": 2000,
+    "maxInputChars": 4000,
     "historyMessages": 8,
     "historyChars": 3000,
     "memory": {

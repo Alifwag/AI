@@ -28,6 +28,8 @@
   "scripts": {
     "start": "node index.js",
     "supervisor": "bash run.sh",
-    "test": "node --expose-gc --test --test-timeout=90000 ai/test/units.test.js ai/test/brain.test.js ai/test/audit.test.js"
+    "test": "LOG_LEVEL=silent node --expose-gc --test --test-timeout=90000 ai/test/units.test.js ai/test/brain.test.js ai/test/audit.test.js ai/test/logger.test.js ai/test/behavior.test.js",
+    "audit:flow": "bash tools/audit/run.sh flow",
+    "audit:cmds": "bash tools/audit/run.sh cmds"
   }
 }

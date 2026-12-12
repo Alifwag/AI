@@ -17,6 +17,7 @@ export function startFake({ installed = ["qwen3.5:0.8b", "qwen3.5:4b", "qwen2.5-
       st.events.push("load:" + j.model); st.loaded.add(j.model); st.maxLoaded = Math.max(st.maxLoaded, st.loaded.size);
       if (st.delayMs) await new Promise((r) => setTimeout(r, st.delayMs));
       const last = j.messages[j.messages.length - 1].content;
+      if (st.replyFull) return out(st.replyFull(j));
       if (st.reply) return out({ message: st.reply(j) });
       return out({ message: { role: "assistant", content: `[${j.model}] ${last.slice(0, 60)}` }, eval_count: 5, prompt_eval_count: 9 });
     }
