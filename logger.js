@@ -82,11 +82,14 @@ export function classify(err) {
     if (e.kind === "down") return out("OLLAMA_DOWN", "temporary", "Ollama tidak dapat dihubungi (service mati / port salah).", "Cek: systemctl status ollama; curl http://127.0.0.1:11434/api/tags");
     if (e.kind === "timeout") return out("MODEL_TIMEOUT", "timeout", "Model tidak memberikan respons dalam batas waktu (CPU lambat / model sedang dimuat).", "Request dialihkan ke model/jalur cadangan. Naikkan ai.timeoutSec bila sering terjadi.");
     if (e.kind === "http" && e.status === 404) return out("MODEL_NOT_FOUND", "model_unavailable", "Model tidak terpasang di Ollama.", "Jalankan: ollama pull <tag>; cek ai.models di config.json.");
+    if (e.kind === "http" && e.status >= 500 && /memory|load|runner|allocate|alloc|CUDA|ggml/i.test(e.detail || "")) return out("MODEL_LOAD_FAILED", "model_unavailable", "Model gagal dimuat (kemungkinan RAM tidak cukup).", "Bebaskan RAM / tambah swap; router otomatis beralih ke model lebih kecil.");
     if (e.kind === "http") return out("OLLAMA_HTTP_ERROR", "temporary", `Ollama membalas HTTP ${e.status ?? "?"}${e.detail ? ": " + String(e.detail).slice(0, 120) : ""}.`, "Cek log Ollama: journalctl -u ollama -n 50.");
     if (e.kind === "empty") return out("MODEL_EMPTY_RESPONSE", "temporary", "Model mengembalikan teks kosong (mungkin hanya berisi thinking).", "Dicoba ulang / dialihkan ke model cadangan.");
     if (e.kind === "aborted") return out("REQUEST_ABORTED", "temporary", "Permintaan dibatalkan.", "Tidak ada.");
     return out("OLLAMA_ERROR", "temporary", msg, "Cek Ollama.");
   }
+  if (code === "CANCELLED") return out("REQUEST_CANCELLED", "user", "Permintaan dibatalkan karena sudah tidak relevan (mis. riwayat direset).", "Tidak perlu tindakan.");
+  if (code === "QUEUE_TIMEOUT") return out("QUEUE_TIMEOUT", "queue_full", "Permintaan menunggu terlalu lama di antrean.", "Turunkan beban / naikkan ai.queueWaitSec.");
   if (code === "BUSY" || msg === "BUSY") return out("QUEUE_FULL", "queue_full", "Antrean AI penuh.", "Pengguna diminta mencoba lagi. Turunkan beban atau naikkan ai.queueMax.");
   if (code === "TOO_LARGE" || msg === "TOO_LARGE") return out("REQUEST_TOO_LARGE", "too_large", "Prompt melebihi anggaran konteks model.", "Dialihkan ke jalur cadangan; pertimbangkan memperkecil input.");
   if (code === "AI_TIMEOUT" || msg === "AI_TIMEOUT") return out("AI_TIMEOUT", "timeout", "Mesin AI tidak menjawab tepat waktu.", "Coba lagi; cek beban CPU & Ollama.");

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 AI LOKAL + BOT WHATSAPP (1 proses, untuk Pterodactyl)
 
 1. Upload semua file ke server (index.js, package.json, config.json).
@@ -379,3 +380,393 @@ Kestabilan di dalam bot: sambung ulang WhatsApp dengan jeda bertahap (2 -> 60 dt
   penjaga memori (model media dibuang dari RAM bila >90% batas), model gagal dimuat tidak mematikan bot, ffmpeg diuji sebelum dipakai, waktu WIB tanpa bergantung data zona waktu sistem.
 Pterodactyl: cukup unggah, JS_FILE=index.js. Termux: bash install-termux.sh lalu bash run.sh; matikan penghematan baterai untuk Termux.
 Satu nomor WhatsApp = satu bot yang berjalan. Menjalankan dua instance dengan sesi yang sama akan saling menendang (kode 440).
+=======
+<div align="center">
+
+<img src="docs/assets/branding/nova-logo.svg" alt="Logo Nova AI" width="320">
+
+</div>
+
+<p align="center">
+  <img src="docs/assets/branding/nova-banner.png" alt="Banner Nova AI: asisten AI WhatsApp dengan Smart Model Router untuk qwen3.5:0.8b, qwen3.5:4b, dan qwen2.5-coder:3b" width="100%">
+</p>
+
+<h3 align="center">Asisten AI WhatsApp yang memilih otaknya sendiri.</h3>
+
+<p align="center">
+  <a href="#12-instalasi">Instal</a> ·
+  <a href="docs/tutorial/README.md">Tutorial</a> ·
+  <a href="docs/API.md">API</a> ·
+  <a href="docs/COMMANDS.md">Perintah</a> ·
+  <a href="#17-troubleshooting">Troubleshooting</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/badges/node.svg" alt="Node.js 22 atau lebih baru">
+  <img src="docs/assets/badges/baileys.svg" alt="WhatsApp lewat Baileys">
+  <img src="docs/assets/badges/ollama.svg" alt="AI lokal dengan Ollama">
+  <img src="docs/assets/badges/debian.svg" alt="Debian 13">
+  <img src="docs/assets/badges/models.svg" alt="Tiga model: 0.8B, 4B, coder 3B">
+  <img src="docs/assets/badges/router.svg" alt="Router model otomatis">
+  <img src="docs/assets/badges/single.svg" alt="Satu model aktif pada satu waktu">
+</p>
+
+---
+
+## Daftar isi
+
+1. [Logo dan nama](#1-logo-dan-nama)
+2. [Hero](#2-hero)
+3. [Deskripsi singkat](#3-deskripsi-singkat)
+4. [Badge teknologi](#4-badge-teknologi)
+5. [Preview fitur](#5-preview-fitur)
+6. [Dashboard](#6-dashboard)
+7. [Arsitektur](#7-arsitektur)
+8. [Cara kerja Smart Model Router](#8-cara-kerja-smart-model-router)
+9. [Daftar model AI](#9-daftar-model-ai)
+10. [Fitur lengkap](#10-fitur-lengkap)
+11. [Persyaratan sistem](#11-persyaratan-sistem)
+12. [Instalasi](#12-instalasi)
+13. [Konfigurasi](#13-konfigurasi)
+14. [Tutorial penggunaan](#14-tutorial-penggunaan)
+15. [Daftar command](#15-daftar-command)
+16. [API documentation](#16-api-documentation)
+17. [Troubleshooting](#17-troubleshooting)
+18. [FAQ](#18-faq)
+19. [Changelog](#19-changelog)
+20. [Kontribusi](#20-kontribusi)
+21. [Lisensi](#21-lisensi)
+
+---
+
+## 1. Logo dan nama
+
+**Nova AI** — bot WhatsApp berbasis [Baileys](https://github.com/WhiskeySockets/Baileys) dengan otak AI yang berjalan **lokal** lewat [Ollama](https://ollama.com). Nama paket: `ai-wa-ptero`, versi `2.0.0`.
+
+## 2. Hero
+
+> **Kirim pesan seperti biasa. Nova memilih model yang tepat.**
+> Sapaan dijawab model ringan, pertanyaan umum model utama, kode oleh model coder — dan hanya **satu** model yang aktif pada satu waktu, jadi RAM 8 GB tetap aman.
+
+<p align="center">
+  <img src="docs/assets/screenshots/whatsapp-chat-demo.png" alt="Ilustrasi percakapan: pengguna menyapa, lalu meminta script Node.js; Nova beralih dari model ringan ke model coder" width="420"><br>
+  <sub><b>Gambar 1.</b> Ilustrasi alur percakapan. Ini <i>ilustrasi</i>, bukan tangkapan layar WhatsApp; pilihan model dihitung oleh <code>ai/router.js</code> yang sebenarnya.</sub>
+</p>
+
+## 3. Deskripsi singkat
+
+Nova AI adalah satu bot WhatsApp dengan satu AI terpadu yang memiliki beberapa model spesialis:
+
+- memahami bahasa Indonesia santai dan formal (singkatan & typo dirapikan secara internal),
+- memilih model otomatis dari **maksud** pesan, riwayat, dan kondisi RAM,
+- menjalankan **satu inferensi** pada satu waktu lewat antrean dengan prioritas,
+- tetap menjawab saat Ollama gagal (fallback ke model lain / cloud / model lokal),
+- memberi log terstruktur dengan **lokasi file:baris** untuk setiap error,
+- dilengkapi dashboard, API internal, dan sistem update yang aman.
+
+## 4. Badge teknologi
+
+Badge di atas adalah berkas SVG lokal (`docs/assets/badges/`), tanpa layanan eksternal. Teknologi: Node.js ESM, Baileys, Ollama, Debian 13/Ubuntu/Termux, systemd/PM2/Docker.
+
+## 5. Preview fitur
+
+| | Fitur | Ringkas |
+|---|---|---|
+| 🧭 | **Smart Model Router** | Model dipilih dari isi pesan, konteks, dan RAM — tanpa perintah dari pengguna |
+| 🔒 | **Single Active Inference** | Satu inferensi & satu model termuat; model lama dibongkar dan diverifikasi lewat `/api/ps` |
+| 💬 | **Percakapan cerdas** | Riwayat per pengguna dipakai bersama semua model; pertanyaan lanjutan dan multi-pertanyaan dijawab |
+| 🛟 | **Fallback andal** | Model lain → cloud → model lokal → pesan ramah; hanya satu jawaban per pesan |
+| 📊 | **Dashboard & monitor** | RAM, CPU, antrean, model aktif, riwayat pergantian, waktu respons |
+| 🪵 | **Log yang bisa dilacak** | Waktu, level, modul, fungsi, `file:baris:kolom`, kode, penyebab, saran |
+| ♻️ | **Update aman** | Cek versi, rencana perubahan, backup, rollback; tidak menyentuh config/session/data |
+
+## 6. Dashboard
+
+Dashboard disajikan oleh API internal di `http://127.0.0.1:8788/dashboard` (hanya lokal, data wajib token). Buka dari komputer Anda lewat SSH tunnel: `ssh -L 8788:127.0.0.1:8788 pengguna@server`.
+
+<p align="center">
+  <img src="docs/assets/screenshots/dashboard-desktop.png" alt="Pratinjau dashboard Nova AI versi desktop: model aktif, antrean, RAM, CPU, waktu respons, statistik, daftar model, riwayat perpindahan" width="760"><br>
+  <sub><b>Gambar 2.</b> <b>PRATINJAU</b> — dirender dari data nyata <code>brain.dashboard()</code> dengan Ollama <i>simulasi</i> (angka RAM/CPU berasal dari mesin pembuat dokumentasi). Bukan tangkapan layar browser.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/dashboard-mobile.png" alt="Pratinjau dashboard Nova AI versi mobile dengan kartu bertumpuk satu kolom" width="300"><br>
+  <sub><b>Gambar 3.</b> Pratinjau tampilan HP (satu kolom). Halaman asli responsif dan dibangun dari kartu yang sama.</sub>
+</p>
+
+## 7. Arsitektur
+
+<p align="center">
+  <img src="docs/assets/diagrams/architecture.svg" alt="Diagram arsitektur: pesan WhatsApp melewati Baileys, penjaga pesan, handle(), conversation engine, smart router, antrean model, model manager, lalu Ollama" width="100%"><br>
+  <sub><b>Gambar 4.</b> Arsitektur sesuai kode: hanya <code>askAI0</code> di <code>index.js</code> yang memanggil modul <code>ai/</code>.</sub>
+</p>
+
+```mermaid
+flowchart LR
+  U[Pengguna WhatsApp] --> B[Baileys · index.js]
+  B --> G[msgguard.js<br/>dedup + antrean per pengguna]
+  G --> H[handle<br/>owner · cooldown · kuota]
+  H --> A[askAI0 → ai/index.js]
+  A --> C[koreksi typo + memori]
+  C --> R[router.js]
+  R --> Q[queue.js<br/>1 inferensi]
+  Q --> M[models.js<br/>unload + verifikasi]
+  M --> O[(Ollama :11434)]
+  O --> M
+  A -. gagal .-> F[cloud / model lokal]
+  A --> L[logger.js]
+  A --> D[dashboard + API :8788]
+```
+
+| Berkas | Tugas |
+|---|---|
+| `index.js` | Koneksi Baileys, `handle()`, semua command, hook tunggal ke AI |
+| `msgguard.js` | Deduplikasi ID pesan (TTL + batas ukuran), antrean per pengguna |
+| `ai/index.js` | `createBrain()`: koreksi, routing, antrean, fallback, memori, dashboard |
+| `ai/router.js` | Klasifikasi maksud → `light` / `main` / `coder` |
+| `ai/queue.js` | Antrean 1 inferensi: prioritas, afinitas model, pembatalan, kedaluwarsa |
+| `ai/models.js` | Ketersediaan model, backoff, rantai fallback sadar RAM, unload + verifikasi |
+| `ai/monitor.js` | Sampling RAM/CPU, peringatan, deret waktu untuk dashboard |
+| `ai/memory.js` | Memori JSON per chat (terbatas, data sensitif disamarkan) |
+| `ai/api.js`, `ai/dashboard.js` | API internal (token) dan halaman dashboard |
+| `logger.js` | Log terstruktur dengan lokasi sumber error |
+| `updater.js`, `tools/update.mjs` | Update aman + rollback |
+
+## 8. Cara kerja Smart Model Router
+
+<p align="center">
+  <img src="docs/assets/diagrams/smart-router.svg" alt="Diagram Smart Model Router: lima tahap dari pesan masuk sampai satu inferensi, dan tiga jalur model" width="100%"><br>
+  <sub><b>Gambar 5.</b> Smart Model Router memilih satu dari tiga model.</sub>
+</p>
+
+```mermaid
+flowchart TD
+  M[Pesan masuk] --> K[Koreksi typo - kamus, tanpa inferensi]
+  K --> X{Ada sinyal kode?<br/>blok kode / error / buat-perbaiki-jelaskan kode}
+  X -- ya --> CO[qwen2.5-coder:3b]
+  X -- tidak --> S{Sapaan / pesan sangat sederhana<br/>tanpa riwayat lanjutan?}
+  S -- ya --> LI[qwen3.5:0.8b]
+  S -- tidak --> MA[qwen3.5:4b]
+  CO --> RAM{RAM cukup?}
+  LI --> RAM
+  MA --> RAM
+  RAM -- ya --> GO[Antrean → 1 inferensi]
+  RAM -- tidak --> DG[turun ke model yang muat]
+  DG --> GO
+```
+
+Contoh nyata (dihitung oleh `routeIntent()`):
+
+| Pesan | Model | Alasan |
+|---|---|---|
+| `Hai` | `qwen3.5:0.8b` | pesan sederhana |
+| `Jelaskan apa itu JavaScript` | `qwen3.5:4b` | pertanyaan/pengetahuan umum |
+| `Buatkan script Node.js untuk membaca API` | `qwen2.5-coder:3b` | sinyal kode |
+| `Oke, sekarang jelaskan script tadi` | `qwen2.5-coder:3b` | topik kode berlanjut |
+| `Makasih ya` | `qwen3.5:0.8b` | pesan sederhana |
+
+<p align="center">
+  <img src="docs/assets/diagrams/model-switching.svg" alt="Diagram perpindahan model: lima pesan berurutan memicu unload dan load terkontrol antara 0.8B, 4B, dan coder 3B" width="100%"><br>
+  <sub><b>Gambar 6.</b> Perpindahan model otomatis; <code>unload</code> diverifikasi lewat <code>/api/ps</code> sebelum model baru dimuat.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/diagrams/queue-system.svg" alt="Diagram antrean AI: satu request berjalan, yang lain menunggu, penjadwal mendahulukan model yang sama" width="100%"><br>
+  <sub><b>Gambar 7.</b> Antrean: satu inferensi; penjadwal mengelompokkan model yang sama tanpa membuat permintaan lain kelaparan.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/diagrams/fallback-system.svg" alt="Diagram fallback: model utama, model lain di Ollama, cloud, model lokal, lalu pesan ramah" width="100%"><br>
+  <sub><b>Gambar 8.</b> Sistem fallback.</sub>
+</p>
+
+Detail teknis: [docs/AI-ENGINE.md](docs/AI-ENGINE.md).
+
+## 9. Daftar model AI
+
+| Peran | Tag Ollama | Unduhan* | Dipakai untuk |
+|---|---|---|---|
+| `light` | `qwen3.5:0.8b` | ± 1,0–1,3 GB | sapaan, pesan sederhana, koreksi kalimat |
+| `main` | `qwen3.5:4b` | ± 3,3–4,0 GB | percakapan umum, analisis, pertanyaan kompleks |
+| `coder` | `qwen2.5-coder:3b` | ± 1,9 GB | kode, debugging, analisis kode |
+| `deep` *(opsional)* | *(kosong)* | — | Qwen3 8B sengaja dilewati (RAM 8 GB / disk 20 GB) |
+
+\* Ukuran menurut halaman katalog Ollama; periksa dengan `ollama list`. Tag dapat diubah di `config.json` → `ai.models` ([panduan](docs/tutorial/11-ganti-konfigurasi-model.md)).
+
+## 10. Fitur lengkap
+
+**AI & percakapan**
+- Router maksud (bukan sekadar panjang pesan), sadar riwayat, sadar RAM
+- Koreksi typo/singkatan tanpa inferensi (`gw bkin bot wa` → `saya bikin bot WhatsApp`), pesan asli tetap disimpan
+- Beberapa pertanyaan dalam satu pesan dijawab semua; jawaban kode terpotong ditutup rapi ("balas *lanjut*")
+- `think:false` untuk Qwen 3.5 (native `/api/chat`); keluaran `<think>` tidak pernah dikirim ke pengguna
+- Memori JSON per pengguna/grup, terbatas, kunci/token/nomor kartu disamarkan
+
+**Keandalan**
+- Satu inferensi, satu model; unload + verifikasi; backoff eksponensial; bongkar saat idle
+- Timeout, retry, pembatalan (`.reset`), kedaluwarsa antrean, pencegah inferensi ganda
+- Dedup ID pesan; pesan beruntun diantrekan (tidak hilang); pesan sambutan tidak ganda dengan sapaan AI
+- Fallback: model lain → cloud → model lokal → pesan ramah
+
+**Operasional**
+- Log terstruktur (`LOGGING.md`), `healthcheck.sh`, dashboard, `.aistatus` (owner)
+- Update aman (`.update` / `tools/update.mjs`) dengan backup dan rollback
+- systemd, PM2, Docker; satu proses bot
+
+**Fitur bot lama (tetap ada):** 180+ perintah — AI, tulis & bahasa, gambar, info, alat, catatan & pengingat, suara, sandbox coding, kontrol owner. Lihat [docs/COMMANDS.md](docs/COMMANDS.md).
+
+## 11. Persyaratan sistem
+
+| Komponen | Minimum yang diuji / disarankan |
+|---|---|
+| OS | Debian 13 (target), Ubuntu (diuji 24.04), Termux (skrip tersedia, belum diuji) |
+| CPU / RAM / disk | 4 vCPU · 8 GB · 20 GB (tanpa GPU) |
+| Node.js | **22+** |
+| Ollama | service lokal `127.0.0.1:11434` |
+| Lainnya | `ffmpeg`, `python3`, `git`, `tar`, `zstd` (untuk installer Ollama) |
+
+Perkiraan disk: model 6,2–7,2 GB + `node_modules` 1,4 GB + sistem. Perkiraan RAM: model 4B ± 4 GB aktif, bot ≤ 1,8 GB; hanya satu model termuat. Angka ini perkiraan; ukur dengan `bash healthcheck.sh`.
+
+## 12. Instalasi
+
+Ringkas (Debian 13 / Ubuntu; langkah rinci di [tutorial](docs/tutorial/README.md)):
+
+```bash
+# 1. Node.js 22 + paket dasar
+sudo apt-get update && sudo apt-get install -y curl git ca-certificates ffmpeg python3 build-essential zstd
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - && sudo apt-get install -y nodejs
+
+# 2. Ollama + model (hanya lokal)
+bash install-ollama.sh --check && sudo bash install-ollama.sh
+
+# 3. Dependency bot
+npm install --no-audit --no-fund || npm install --no-audit --no-fund --legacy-peer-deps
+
+# 4. Konfigurasi
+cp config.example.json config.json && chmod 600 config.json   # isi botNumber & ownerNumber
+
+# 5. Uji, pairing, jalankan
+npm test
+node index.js            # masukkan KODE PAIRING di WhatsApp, tunggu "Bot WhatsApp terhubung."
+```
+
+> [!NOTE]
+> Jalankan **satu** pengelola proses saja (systemd, PM2, atau Docker). Lihat [tutorial systemd](docs/tutorial/09-systemd.md).
+
+> [!WARNING]
+> Pada Docker, Ollama di host hanya terjangkau dengan `network_mode: host` (sudah diatur di `docker-compose.yml`).
+
+## 13. Konfigurasi
+
+`config.json` (rahasia — tidak di-commit; contoh: `config.example.json`). Kunci utama:
+
+| Kunci | Arti |
+|---|---|
+| `botNumber`, `ownerNumber` | nomor bot (pairing) dan owner |
+| `model` | `"off"` — jangan diubah; mesin lokal adalah Ollama |
+| `ai.enabled` | `false` mematikan modul Ollama (bot tetap jalan dengan jalur lama) |
+| `ai.models` | tag model per peran (`light`, `main`, `coder`, `deep`) |
+| `ai.numCtx`, `ai.maxTokens`, `ai.timeoutSec` | konteks, batas token, batas waktu |
+| `ai.queueMax`, `ai.queueWaitSec` | batas antrean & kedaluwarsa |
+| `ai.idleUnloadSec` | bongkar model saat idle (detik; 0 = nonaktif) |
+| `ai.ram.*` | ambang peringatan RAM dan cadangan |
+| `ai.api.port` | port API/dashboard (default **8788**; 8787 milik VPS Control Center) |
+| `update.source` | sumber update (`github:pemilik/repo`, URL manifest, atau path) |
+
+Daftar lengkap: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## 14. Tutorial penggunaan
+
+Cukup kirim pesan biasa — tidak ada perintah untuk berganti model.
+
+```text
+Kamu : Hai
+Nova : (qwen3.5:0.8b) Halo! ...
+Kamu : Jelaskan apa itu JavaScript
+Nova : (qwen3.5:4b) ...
+Kamu : gw mau bkin bot wa pake node, gmn cra install
+Nova : (qwen2.5-coder:3b) ...   ← typo dirapikan internal, tanpa pesan koreksi
+Kamu : lanjut
+Nova : ...                       ← tetap coder (konteks), riwayat ikut dikirim
+Kamu : .reset                    ← menghapus ingatan & membatalkan permintaan yang berjalan
+```
+
+Tutorial bergambar: [docs/tutorial/](docs/tutorial/README.md).
+
+| 1 · Server | 2 · Ollama | 3 · Model |
+|---|---|---|
+| <img src="docs/assets/tutorials/step-01-server.png" alt="Langkah 1: persiapan server dan Node.js" width="280"> | <img src="docs/assets/tutorials/step-02-ollama.png" alt="Langkah 2: memasang Ollama" width="280"> | <img src="docs/assets/tutorials/step-03-models.png" alt="Langkah 3: mengunduh tiga model" width="280"> |
+
+## 15. Daftar command
+
+Menu bot (`.menu`) dibuat dari kode; ringkasan:
+
+| Kategori | Contoh |
+|---|---|
+| AI | `.ai`, `.code`, `.cari`, `.persona`, `.reset` |
+| Tulis & bahasa | `.terjemah`, `.ringkas`, `.perbaiki`, `.jelaskan`, `.pantun` |
+| Info & alat | `.cuaca`, `.kurs`, `.hitung`, `.password`, `.base64` |
+| Catatan | `.catat`, `.ingatkan`, `.pengingat` |
+| Owner | `.aistatus`, `.update`, `.statuschat`, `.istirahat`, … |
+
+Daftar lengkap (dibuat otomatis dari `CMDS` dan menu): [docs/COMMANDS.md](docs/COMMANDS.md).
+
+## 16. API documentation
+
+API internal **hanya** `127.0.0.1:8788`, semua endpoint (kecuali halaman `/dashboard`) memakai `Authorization: Bearer <token>`.
+
+| Endpoint | Fungsi |
+|---|---|
+| `POST /chat` | `{"message":"…","user":"id"}` → `answer`, `model`, `role`, `durationMs`, `status` |
+| `GET /health` | status Ollama, model termuat, antrean |
+| `GET /models` | ketersediaan tiap model |
+| `GET /stats` | penghitung & statistik |
+| `GET /dashboard`, `GET /dashboard/data` | halaman dan data dashboard |
+
+```bash
+TOKEN=$(cat data/ai-api-token)
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/health
+```
+
+Dokumen lengkap: [docs/API.md](docs/API.md).
+
+## 17. Troubleshooting
+
+| Gejala | Penyebab / solusi |
+|---|---|
+| `npm install` → `ERESOLVE` | `npm install --legacy-peer-deps` (otomatis pada skrip & Dockerfile) |
+| Bot membalas "Fitur AI sedang tidak tersedia" | Ollama mati / model hilang → `bash healthcheck.sh`, `systemctl status ollama` |
+| "AI lagi ramai" | antrean penuh/kedaluwarsa → [RAM penuh](docs/tutorial/13-ram-penuh.md), naikkan `ai.queueMax` |
+| Jawaban sering timeout | CPU lambat → naikkan `ai.timeoutSec`; lihat log `MODEL_TIMEOUT` |
+| `journalctl` kosong / "not seeing messages" | pengguna bukan grup `systemd-journal` → pakai `sudo` |
+| Port 8788 dipakai | ubah `ai.api.port` (jangan memakai 8787) |
+| Sesi keluar | hapus `session/`, pairing ulang ([tutorial](docs/tutorial/14-whatsapp-terputus.md)) |
+
+Kode error lengkap: [LOGGING.md](LOGGING.md).
+
+## 18. FAQ
+
+**Apakah semua model berjalan bersamaan?** Tidak. Hanya satu model termuat dan satu inferensi berjalan; sisanya antre.
+
+**Bisakah tanpa cloud?** Ya. Cloud hanya cadangan (dan untuk `.cari` dengan pencarian web).
+
+**Apakah dashboard bisa dibuka dari internet?** Tidak — API terikat `127.0.0.1`; gunakan SSH tunnel.
+
+**Apakah update menghapus data saya?** Tidak. `config.json`, `session/`, `data/`, `pengguna/` tidak pernah disentuh; ada backup dan rollback otomatis.
+
+**Mengapa pratinjau dashboard diberi label?** Karena dirender dari data nyata modul AI dengan Ollama simulasi, bukan tangkapan layar browser.
+
+**Ganti model?** Ubah `ai.models` — lihat [tutorial](docs/tutorial/11-ganti-konfigurasi-model.md).
+
+## 19. Changelog
+
+Lihat [CHANGELOG.md](CHANGELOG.md). Rilis terbaru: **2.0.0** — Smart Model Router + inferensi tunggal, dedup pesan, monitor RAM, dashboard, logger terstruktur, update aman, dokumentasi baru.
+
+## 20. Kontribusi
+
+Panduan: [CONTRIBUTING.md](CONTRIBUTING.md). Singkatnya: `npm test`, `npm run audit:flow`, jangan commit `config.json`/`session/`/`data/`.
+
+## 21. Lisensi
+
+Belum ada berkas lisensi di repositori ini. Pemilik proyek perlu memilih lisensi dan menambahkan berkas `LICENSE` sebelum didistribusikan; sampai saat itu berlaku "semua hak dilindungi".
+>>>>>>> db40688 (update)

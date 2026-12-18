@@ -19,6 +19,8 @@ import makeWASocket, {
 import pino from "pino";
 import { createBrain } from "./ai/index.js";
 import { logger } from "./logger.js";
+import { createMessageGuard, createUserQueue, isPureGreeting } from "./msgguard.js";
+import * as updater from "./updater.js";
 
 let getLlama = null, LlamaChatSession = null, LLAMA_ERR = "";
 try { ({ getLlama, LlamaChatSession } = await import("node-llama-cpp")); } catch (e) { LLAMA_ERR = String(e.message || e); }
@@ -220,6 +222,7 @@ async function ensureModel() {
 // ---------- Multi-Model AI (Ollama) -- modul di folder ai/ ----------
 const aiBrain = createBrain({ cfg, defaultSystem: SYSTEM_PROMPT, dataDir: path.resolve("data"), log: console });
 aiBrain.startApi();
+aiBrain.setStatusProvider(() => ({ whatsapp: { state: connState, sinceMs: Date.now() - lastStateAt, reconnects: reconnectN } }));
 // Logger terstruktur: samarkan rahasia dengan redact() bot, dan teruskan WARN/ERROR/FATAL ke buffer `${PREFIX}error` milik owner.
 logger.configure({
   redactor: (s) => redact(s),
@@ -590,7 +593,7 @@ async function chatAI0(c, q) {
 const CMDS = {
   menu: () => HELP,
   ping: () => "🏓 Pong!",
-  reset: (c) => { aiBrain.clear(c.key); sessions.delete(c.key); sessions.delete(c.key + "#code"); cloudHist.delete(c.key); cloudHist.delete(c.key + "#code"); if (db.convSum) delete db.convSum[c.key]; return "Ingatan percakapan sudah dihapus ✅"; },
+  reset: (c) => { aiBrain.cancel(c.key); aiBrain.clear(c.key); sessions.delete(c.key); sessions.delete(c.key + "#code"); cloudHist.delete(c.key); cloudHist.delete(c.key + "#code"); if (db.convSum) delete db.convSum[c.key]; return "Ingatan percakapan sudah dihapus ✅"; },
   status: () => {
     const up = Math.floor((Date.now() - BOOT) / 1000);
     return `🤖 *Status Bot*\nModel: ${cfg.model}\nAktif: ${Math.floor(up / 3600)} jam ${Math.floor((up % 3600) / 60)} menit\nRAM: ${Math.round(process.memoryUsage().rss / 1048576)} MB\nPenyedia AI: ${providers().map((p) => p.name).join(" → ") || "lokal"}${context ? " + lokal" : ""}\nAntrean AI: ${pending}\nTotal permintaan AI: ${db.stat.ai}`;
@@ -3126,7 +3129,7 @@ function maybeSummarize(c) {
       let hist = cl.length ? cl.map((m) => `${m.role === "user" ? "Pengguna" : "AI"}: ${m.content}`) : local.map((h) => (h.type === "user" ? `Pengguna: ${h.text}` : `AI: ${(h.response || []).filter((x) => typeof x === "string").join("")}`));
       if (!hist.length) hist = aiBrain.recentLines(c.key, 10);
       if (hist.length < 4) return;
-      const s = await askAI(c.key, `Ringkasan lama: ${db.convSum[c.key] || "(belum ada)"}\n\nPercakapan terbaru:\n${hist.join("\n").slice(-2500)}\n\nTulis ringkasan baru yang padat (maks 90 kata, bahasa Indonesia): topik, fakta tentang pengguna, keputusan, dan hal yang belum selesai.`, { stateless: true, noWeb: true, raw: true, maxTokens: 140, timeoutSec: 180 });
+      const s = await askAI(c.key, `Ringkasan lama: ${db.convSum[c.key] || "(belum ada)"}\n\nPercakapan terbaru:\n${hist.join("\n").slice(-2500)}\n\nTulis ringkasan baru yang padat (maks 90 kata, bahasa Indonesia): topik, fakta tentang pengguna, keputusan, dan hal yang belum selesai.`, { stateless: true, noWeb: true, raw: true, maxTokens: 140, timeoutSec: 180, background: true });
       db.convSum[c.key] = s.trim().slice(0, 700);
       const ks = Object.keys(db.convSum);
       if (ks.length > 300) delete db.convSum[ks[0]];
@@ -3402,7 +3405,77 @@ const OWNER_INTERNAL = new Set(["ban", "unban", "cabutkode", "izinkode", "sandbo
 // Non-owner memanggil perintah owner: sengaja diam (desain), tetapi dicatat agar tidak tampak seperti bug.
 const ownerOnly = (fn) => (c) => { if (c.isOwner) return fn(c); { const st = als.getStore(); if (st) st.ownerDenied = true; } logger.info("WHATSAPP", "Perintah khusus owner diabaikan (pengirim bukan owner)", { code: "OWNER_ONLY_DENIED", perintah: c.cmdName, dari: nomor(c.sender) }); return null; };
 
+// ---- .update (owner): cek -> rencana -> konfirmasi kode -> terapkan; rollback juga dengan konfirmasi. Tidak pernah otomatis. ----
+let pendingUpdate = null; // { code, kind, info, pkg, exp }
+const dropPending = () => { try { if (pendingUpdate?.pkg) fs.rmSync(pendingUpdate.pkg.tmp, { recursive: true, force: true }); } catch {} pendingUpdate = null; };
+const newCode = () => nodeCrypto.randomBytes(3).toString("hex");
 Object.assign(CMDS, {
+  update: ownerOnly(async (c) => {
+    const [sub = "cek", a1, a2] = String(c.args || "").trim().split(/\s+/);
+    const src = cfg.update?.source, keep = cfg.update?.backupKeep || 5, app = process.cwd();
+    const help = `*Update bot* (khusus owner)\n${PREFIX}update cek — versi terbaru + changelog\n${PREFIX}update rencana — unduh & tampilkan perubahan (belum diterapkan)\n${PREFIX}update ya <kode> — terapkan rencana\n${PREFIX}update backup — buat cadangan\n${PREFIX}update rollback — lalu ${PREFIX}update rollback ya <kode>\n${PREFIX}update restart — restart bot (dengan konfirmasi)`;
+    try {
+      if (sub === "cek" || sub === "check") {
+        const i = await updater.checkUpdate({ source: src, appDir: app });
+        return `Versi terpasang: *${i.current}*\nVersi terbaru: *${i.version}* ${i.newer ? "✨ ada update" : "✅ sudah terbaru"}${i.newer ? `\n\n${updater.changelogSince(i.changelog, i.current)}\n\nLihat perubahan file: ${PREFIX}update rencana` : ""}`;
+      }
+      if (sub === "rencana" || sub === "plan") {
+        dropPending();
+        const r = await updater.runUpdate({ source: src, appDir: app, dryRun: true, keep });
+        if (r.status === "up-to-date") return `Sudah terbaru (${r.current}).`;
+        const p = r.plan, code = newCode();
+        pendingUpdate = { code, kind: "update", info: r.info, pkg: r.pkg, exp: Date.now() + 10 * 60 * 1000 };
+        const list = [...p.added.map((x) => "+ " + x), ...p.modified.map((x) => "~ " + x)].slice(0, 12).join("\n");
+        return `*Rencana update ${p.from} → ${p.to}*\nBaru: ${p.added.length} | Berubah: ${p.modified.length} | Sama: ${p.unchanged}\n${list}${p.changeCount > 12 ? "\n…" : ""}\n\nconfig.json, session/, data/, pengguna/ *tidak disentuh*. Backup dibuat otomatis, dan rollback otomatis bila gagal.${p.depsChanged ? "\n⚠️ Dependency berubah: jalankan npm install setelah update." : ""}\n\nTerapkan: *${PREFIX}update ya ${code}* (berlaku 10 menit)`;
+      }
+      if (sub === "ya" || sub === "apply") {
+        if (!pendingUpdate || pendingUpdate.kind !== "update" || Date.now() > pendingUpdate.exp) { dropPending(); return `Tidak ada rencana yang menunggu / sudah kedaluwarsa. Mulai dengan ${PREFIX}update rencana`; }
+        if (a1 !== pendingUpdate.code) return "Kode konfirmasi salah.";
+        const pend = pendingUpdate; pendingUpdate = null;
+        try {
+          const r = await updater.runUpdate({ source: src, appDir: app, dryRun: false, keep, prepared: { info: pend.info, pkg: pend.pkg } });
+          if (r.status === "failed-rolled-back") return `❌ Update gagal (${r.code}): ${r.error}\nRollback otomatis sudah dilakukan; versi lama dipulihkan.`;
+          return `✅ Update ${r.plan.from} → ${r.plan.to} diterapkan (${r.plan.changeCount} berkas). Backup: ${path.basename(r.backup.code)}\n${r.needsInstall ? "⚠️ Jalankan npm install (dependency berubah).\n" : ""}Agar berlaku, restart: *${PREFIX}update restart* atau sudo systemctl restart wa-ai-bot`;
+        } finally { try { fs.rmSync(pend.pkg.tmp, { recursive: true, force: true }); } catch {} }
+      }
+      if (sub === "backup") { const b = updater.createBackup(app, "manual", keep); return `Backup dibuat: ${path.basename(b.code)} (+ data: ${path.basename(b.data || "-")}). Tersimpan di folder backups/ (izin 600).`; }
+      if (sub === "rollback") {
+        if (a1 === "ya") {
+          if (!pendingUpdate || pendingUpdate.kind !== "rollback" || Date.now() > pendingUpdate.exp || a2 !== pendingUpdate.code) return "Kode konfirmasi salah / kedaluwarsa. Ulangi " + PREFIX + "update rollback";
+          dropPending(); const r = updater.rollback(app); return `↩️ Rollback dari ${r.restoredFrom} selesai (versi ${updater.readVersion(app)}). Restart bot agar berlaku: ${PREFIX}update restart`;
+        }
+        const list = updater.listBackups(app); if (!list.length) return "Belum ada backup kode untuk rollback.";
+        dropPending(); const code = newCode(); pendingUpdate = { code, kind: "rollback", exp: Date.now() + 10 * 60 * 1000 };
+        return `Rollback akan memulihkan kode dari: ${list[0]}\n(config/data/session tidak disentuh). Konfirmasi: *${PREFIX}update rollback ya ${code}*`;
+      }
+      if (sub === "restart") {
+        if (a1 !== "ya") return `Bot akan keluar dan dinyalakan ulang oleh systemd/PM2 (Restart=always). Konfirmasi: *${PREFIX}update restart ya*`;
+        setTimeout(() => { logger.info("UPDATE", "Restart diminta owner lewat .update restart", { code: "OWNER_RESTART" }); flushNow(); process.exit(0); }, 2500);
+        return "♻️ Restart dalam beberapa detik… (butuh supervisor: systemd Restart=always / PM2).";
+      }
+      return help;
+    } catch (e) {
+      const cls = logger.fail("COMMAND", e, { fn: "update", message: "Perintah .update gagal", level: ["UPDATE_NOT_CONFIGURED", "UPDATE_BAD_SOURCE"].includes(e.code) ? "warn" : undefined });
+      if (e.code === "UPDATE_NOT_CONFIGURED") return `Update belum dikonfigurasi. Isi "update.source" di config.json, mis. "github:pemilik/repo" atau path folder rilis.\n\n${help}`;
+      return `❌ ${e.code || "ERROR"}: ${String(e.message).slice(0, 200)}`;
+    }
+  }),
+});
+Object.assign(CMDS, {
+  aistatus: ownerOnly(async () => {
+    const d = await aiBrain.dashboardLive();
+    if (d.enabled === false) return "Mesin AI Ollama nonaktif (ai.enabled=false atau baseUrl tidak lokal).";
+    const mb = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + " GB" : n + " MB"), ms = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + " dtk" : Math.round(n) + " ms"), sys = d.system, k = d.counters;
+    return [`*Status AI*`,
+      `WhatsApp: ${d.whatsapp.state} | Ollama: ${d.ollama.up ? "aktif" : "MATI"}`,
+      `Model aktif: ${d.active || "— (tidak ada di RAM)"} | inferensi: ${d.inference.state}`,
+      `Antrean: ${d.queue.waiting} menunggu / batas ${d.queue.max}`,
+      sys ? `RAM: ${sys.ramUsedPct}% (${mb(sys.ramAvailMB)} tersedia) | CPU: ${sys.cpuPct}% | bot: ${mb(sys.rssMB)}` : "Monitor sistem: nonaktif",
+      `Respons: rata-rata ${ms(d.perf.avgMs)}, p95 ${ms(d.perf.p95Ms)} (${d.perf.n} permintaan)`,
+      `Permintaan: ${k.requests} (ok ${k.ok}, gagal ${k.failed}, cadangan ${k.fallthrough}, penuh ${k.busy}, duplikat dicegah ${k.deduped})`,
+      `Pergantian model: ${k.switches} (dihemat penjadwal: ${k.switchesAvoided}) | bongkar idle: ${k.idleUnloads}`,
+      d.lastUse ? `Terakhir: ${d.lastUse.model} — ${d.lastUse.intent}: ${d.lastUse.reason}` : "Terakhir: -"].join("\n");
+  }),
   profil: (c) => profilText(nomor(c.sender)),
   kuota: (c) => {
     const n = c.isOwner && numArg(c.args).length >= 8 ? numArg(c.args) : nomor(c.sender);
@@ -3648,7 +3721,7 @@ async function entryGates({ jid, n, isOwner, isGroup, reply }) {
   const f = floodCheck(n);
   if (f === "baru") { await reply(`🚦 Terlalu banyak pesan beruntun. Aku jeda ${cfg.floodMuteMin} menit untukmu ya.`); return true; }
   if (f) return true;
-  if (!isGroup && !db.seen[n]) { db.seen[n] = Date.now(); saveDb(); await reply((st.welcome || `Halo! Aku *${cfg.botName}* 👋\nKetik *${PREFIX}menu* untuk melihat yang bisa kulakukan, atau langsung kirim pesan.`) + (cfg.privacyNotice !== false ? "\n\nℹ️ Percakapan dengan bot ini disimpan di server pemilik bot sebagai riwayat. Ketik *.privasi* untuk detail atau *.hapusdatasaya ya* untuk menghapus." : "")); }
+  if (!isGroup && !db.seen[n]) { db.seen[n] = Date.now(); saveDb(); { const st0 = als.getStore(); if (st0) st0.welcomed = true; } await reply((st.welcome || `Halo! Aku *${cfg.botName}* 👋\nKetik *${PREFIX}menu* untuk melihat yang bisa kulakukan, atau langsung kirim pesan.`) + (cfg.privacyNotice !== false ? "\n\nℹ️ Percakapan dengan bot ini disimpan di server pemilik bot sebagai riwayat. Ketik *.privasi* untuk detail atau *.hapusdatasaya ya* untuk menghapus." : "")); }
   if (st.away) await once("away", 12, `👋 Info: pemilik bot sedang ${st.away}. Aku tetap bisa membantu seperlunya.`);
   return false;
 }
@@ -3796,7 +3869,7 @@ const OWNER_HELP =
   `*👑 Kontrol owner*\n` +
   `*Tidak dibalas sama sekali:* chat yang kamu arsipkan, bisukan, atau blokir (di WhatsApp) otomatis disenyapkan.\n` +
   `${PREFIX}statuschat, ${PREFIX}arsip / ${PREFIX}bukaarsip, ${PREFIX}bisukan / ${PREFIX}bukabisu, ${PREFIX}blokir / ${PREFIX}bukablokir, ${PREFIX}senyap / ${PREFIX}bukasenyap, ${PREFIX}botgrup\n\n` +
-  `*Pengaturan:* ${PREFIX}istirahat, ${PREFIX}pemeliharaan, ${PREFIX}pergi / ${PREFIX}kembali, ${PREFIX}sambutan, ${PREFIX}siaran\n` +
+  `*Pengaturan:* ${PREFIX}istirahat, ${PREFIX}pemeliharaan, ${PREFIX}pergi / ${PREFIX}kembali, ${PREFIX}sambutan, ${PREFIX}siaran, ${PREFIX}aistatus, ${PREFIX}update\n` +
   `*Pengguna & kuota:* ${PREFIX}vip, ${PREFIX}unvip, ${PREFIX}setkuota, ${PREFIX}resetkuota, ${PREFIX}cekuser, ${PREFIX}daftaruser, ${PREFIX}hapususer\n` +
   `*Pantau:* ${PREFIX}statistik, ${PREFIX}cekdiri, ${PREFIX}errorlog, ${PREFIX}hapuscache, ${PREFIX}sandbox, ${PREFIX}izinkode\n` +
   `*Arsip pengguna:* ${PREFIX}riwayat, ${PREFIX}aktivitas, ${PREFIX}folder, ${PREFIX}ekspor, ${PREFIX}caririwayat <kata>\n` +
@@ -4772,6 +4845,8 @@ const HELP =
 
 // ---------- Bot WhatsApp ----------
 const busy = new Set();
+const msgGuard = createMessageGuard({ ttlMs: 10 * 60 * 1000, max: 5000 });
+const userQueue = createUserQueue({ maxPending: cfg.maxPendingPerUser ?? 3, ttlMs: 10 * 60 * 1000 });
 const lastUse = new Map();
 
 async function start() {
@@ -4828,10 +4903,27 @@ async function start() {
       await sock.sendMessage(cl.from, { text: `📵 Maaf, bot belum bisa menerima telepon. Kirim pesan, atau pakai ${PREFIX}vai <pertanyaan> untuk jawaban berbentuk voice note 🎙️` }).catch(logger.swallow("index.js:4825"));
     }
   });
-  sock.ev.on("messages.upsert", ({ messages, type }) => {
-    if (type !== "notify") return;
-    for (const m of messages) als.run({ bypass: false }, () => handle(sock, m).catch((e) => logger.fail("WHATSAPP", e, { fn: "handle", message: "Handler pesan gagal di luar try/catch utama", code: "HANDLER_CRASH" })));
-  });
+  sock.ev.on("messages.upsert", (ev) => onUpsert(sock, ev));
+}
+
+// Proses pesan berikutnya dari antrean pengguna (setelah permintaan sebelumnya selesai / cooldown berakhir).
+function drainUserQueue(sender) {
+  if (busy.has(sender)) return; // yang berjalan akan memanggil ini lagi saat selesai
+  const left = cfg.cooldownSec * 1000 - (Date.now() - (lastUse.get(sender) || 0));
+  if (left > 0 && userQueue.size(sender)) { setTimeout(() => drainUserQueue(sender), left + 25).unref?.(); return; }
+  const nx = userQueue.shift(sender);
+  if (!nx) return;
+  nx.m.__queued = true;
+  setImmediate(() => als.run({ bypass: false }, () => handle(nx.sock, nx.m).catch((e) => logger.fail("WHATSAPP", e, { fn: "handle", message: "Pesan antrean gagal diproses", code: "HANDLER_CRASH" }))));
+}
+
+// Pintu masuk pesan: hanya "notify"; setiap ID pesan diproses SATU kali (Baileys bisa mengirim ulang setelah reconnect / sinkronisasi).
+function onUpsert(sock, { messages, type }) {
+  if (type !== "notify") return;
+  for (const m of messages) {
+    if (msgGuard.isDuplicate(m)) { logger.info("WHATSAPP", "Pesan duplikat diabaikan (ID sudah diproses)", { code: "DUPLICATE_MESSAGE", id: String(m.key?.id || "").slice(0, 12), total: msgGuard.stats.duplicates }); continue; }
+    als.run({ bypass: false }, () => handle(sock, m).catch((e) => logger.fail("WHATSAPP", e, { fn: "handle", message: "Handler pesan gagal di luar try/catch utama", code: "HANDLER_CRASH" })));
+  }
 }
 
 async function handle(sock, m) {
@@ -4881,13 +4973,26 @@ async function handle(sock, m) {
   if (hasMedia && cfg.saveMedia === true) saveIncomingMedia(sock, m, n, m.pushName).catch((e) => console.error("simpan media:", e.message));
 
   if (!isOwner) {
-    if (Date.now() - (lastUse.get(sender) || 0) < cfg.cooldownSec * 1000) { logger.info("WHATSAPP", "Pesan tidak diproses: masih dalam cooldown", { code: "COOLDOWN", dari: n, perintah: name, cooldownDtk: cfg.cooldownSec }); return; }
+    const cdLeft = cfg.cooldownSec * 1000 - (Date.now() - (lastUse.get(sender) || 0));
+    if (!m.__queued && cdLeft > 0) {
+      // Cooldown anti-spam: pesan beruntun TIDAK dibuang diam-diam, melainkan diantrekan (maks cfg.maxPendingPerUser) lalu diproses setelah jeda.
+      const pos = userQueue.push(sender, { sock, m });
+      if (pos) { logger.info("WHATSAPP", "Pesan diantrekan: masih dalam cooldown", { code: "COOLDOWN_QUEUED", dari: n, perintah: name, tungguMs: cdLeft, posisi: pos }); setTimeout(() => drainUserQueue(sender), cdLeft + 25).unref?.(); }
+      else logger.info("WHATSAPP", "Pesan dibuang: cooldown & antrean pengguna penuh (perlindungan spam)", { code: "COOLDOWN", dari: n, perintah: name, cooldownDtk: cfg.cooldownSec });
+      return;
+    }
     lastUse.set(sender, Date.now());
   }
 
   const reply = (t) => sock.sendMessage(jid, { text: t }, { quoted: m });
   if (await entryGates({ jid, n, isOwner, isGroup, reply })) { logger.info("WHATSAPP", "Pesan dihentikan oleh gerbang masuk (ban/jam istirahat/flood/dll.)", { code: "ENTRY_GATE", dari: n, perintah: name }); return; }
-  if (busy.has(sender)) { logger.info("WHATSAPP", "Pesan ditolak: permintaan sebelumnya dari pengguna ini masih berjalan", { code: "USER_BUSY", dari: n, perintah: name }); return reply("Sabar ya, permintaan sebelumnya masih diproses ⏳"); }
+  if (als.getStore()?.welcomed && name === "ai" && !hasMedia && isPureGreeting(text)) { logger.info("WHATSAPP", "Sapaan murni setelah pesan sambutan: tidak dijawab lagi oleh AI", { code: "GREETING_AFTER_WELCOME", dari: n }); return; }
+  if (busy.has(sender) && name !== "reset") { // .reset langsung dijalankan agar bisa membatalkan permintaan yang sedang berjalan
+    const pos = userQueue.push(sender, { sock, m });
+    logger.info("WHATSAPP", pos ? "Pesan diantrekan: permintaan sebelumnya dari pengguna ini masih berjalan" : "Pesan ditolak: antrean pengguna penuh", { code: pos ? "USER_QUEUED" : "USER_BUSY", dari: n, perintah: name, posisi: pos || undefined });
+    if (pos > 1) return; // pemberitahuan cukup sekali
+    return reply(pos ? "Sabar ya, permintaan sebelumnya masih diproses ⏳ Pesanmu kuantrikan dan akan dijawab setelahnya." : "Sabar ya, permintaan sebelumnya masih diproses ⏳");
+  }
   const kind = KIND[name];
   if (kind && !isOwner) { const qe = quotaCheck(n, kind); if (qe) { logger.info("WHATSAPP", "Pesan ditolak: kuota habis", { code: "QUOTA_EXCEEDED", dari: n, perintah: name, jenisKuota: kind }); return reply(qe); } }
 
@@ -4912,13 +5017,16 @@ async function handle(sock, m) {
     if (kind) quotaUse(n, kind);
     countCmd(name);
     logAct(n, m.pushName, `.${name} ${String(args).slice(0, 120)} ✓ ${Date.now() - t0}ms`);
-    if (cfg.reactions && longJob) sock.sendMessage(jid, { react: { text: "✅", key: m.key } }).catch(logger.swallow("reaksi ✅"));
     if (!out || !String(out).trim()) {
       if (!isOwner && OWNER_INTERNAL.has(name)) logger.info("WHATSAPP", "Perintah khusus owner diabaikan (pengirim bukan owner)", { code: "OWNER_ONLY_DENIED", perintah: name, dari: n });
       else if ((als.getStore()?.sent || 0) === sent0 && !als.getStore()?.ownerDenied) logger.warn("WHATSAPP", "Perintah selesai tetapi tidak ada balasan yang dikirim ke pengguna", { fn: name, code: "EMPTY_RESPONSE", dari: n, reason: "Handler perintah mengembalikan respons kosong dan tidak mengirim pesan sendiri.", action: `Periksa CMDS.${name} di index.js (apakah semua jalur mengembalikan teks).` });
     } else if (typeof out !== "string") logger.warn("WHATSAPP", "Perintah mengembalikan nilai bukan teks", { fn: name, code: "NON_TEXT_RESPONSE", tipe: typeof out });
     logger.info("WHATSAPP", "Perintah selesai", { perintah: name, ms: Date.now() - t0 });
     if (out) await reply(out);
+    if (cfg.reactions && longJob) { // ✅ hanya bila ada balasan yang benar-benar terkirim; kalau tidak, hapus ⏳
+      const delivered = !!(out && String(out).trim()) || (als.getStore()?.sent || 0) > sent0;
+      sock.sendMessage(jid, { react: { text: delivered ? "✅" : "", key: m.key } }).catch(logger.swallow("reaksi akhir"));
+    }
     const v = db.users[sender]?.voice;
     if (out && name === "ai" && FFMPEG && v?.on) {
       await sendVoice(ctx, cleanAns(out), v.efek, v.lang).catch((e) => logger.fail("COMMAND", e, { fn: "sendVoice", message: "Gagal membuat/mengirim voice note", level: "warn" }));
@@ -4927,6 +5035,7 @@ async function handle(sock, m) {
     logAct(n, m.pushName, `.${name} ✗ ${redact(e.message)}`);
     if (cfg.reactions) sock.sendMessage(jid, { react: { text: "❌", key: m.key } }).catch(logger.swallow("reaksi ❌"));
     const cls = logger.fail("COMMAND", e, { fn: name, message: `Perintah .${name} gagal`, perintah: name, dari: n, tipe: isGroup ? "grup" : "privat" });
+    if (cls.code === "REQUEST_CANCELLED") { sock.sendMessage(jid, { react: { text: "", key: m.key } }).catch(logger.swallow("hapus reaksi")); return; } // dibatalkan (mis. .reset): jangan balas
     let note;
     if (e.message === "KUOTA") note = quotaCheck(n, "ai") || `Kuota token AI harianmu habis. Cek: ${PREFIX}kuota`;
     else if (e.message === "BUSY") note = "AI lagi ramai, coba lagi sebentar ya 🙏";
@@ -4936,6 +5045,7 @@ async function handle(sock, m) {
     await reply(note).catch((e2) => logger.fail("WHATSAPP", e2, { fn: "handle", message: "Gagal mengirim pesan error ke pengguna", code: "WA_SEND_FAILED" }));
   } finally {
     busy.delete(sender);
+    drainUserQueue(sender);
     sock.sendPresenceUpdate("paused", jid).catch(logger.swallow("presence paused"));
   }
 }

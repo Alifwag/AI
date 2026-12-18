@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { logger } from "../logger.js";
+import { dashboardHtml } from "./dashboard.js";
 
 const LOCAL_ADDR = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
@@ -23,7 +24,7 @@ const clean = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\
 
 export function createApi({ brain, cfg, maxInputChars = 2000, dataDir = "data", log = console }) {
   const token = loadToken(cfg, dataDir);
-  const hits = [], bad = [];
+  const hits = [], bad = [], dashHits = [];
   const send = (res, code, obj) => {
     const b = JSON.stringify(obj);
     res.writeHead(code, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(b), "cache-control": "no-store", "x-content-type-options": "nosniff" });
@@ -42,6 +43,13 @@ export function createApi({ brain, cfg, maxInputChars = 2000, dataDir = "data", 
       if (!LOCAL_ADDR.has(req.socket.remoteAddress)) return fail(res, 403, "forbidden");
       const host = String(req.headers.host || "").toLowerCase();
       if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)) return fail(res, 403, "forbidden");
+      // Halaman dashboard (HTML statis, tanpa data) boleh dibuka tanpa token; datanya tetap wajib token.
+      if (req.method === "GET" && String(req.url).split("?")[0] === "/dashboard") {
+        const nonce = crypto.randomBytes(12).toString("base64");
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer",
+          "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` });
+        return res.end(dashboardHtml(nonce));
+      }
       const auth = String(req.headers.authorization || "");
       const given = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : String(req.headers["x-api-key"] || "");
       const t0 = Date.now();
@@ -50,11 +58,17 @@ export function createApi({ brain, cfg, maxInputChars = 2000, dataDir = "data", 
       if (!given || !safeEq(given, token)) { bad.push(t0); logger.warn("API", "Permintaan API internal tanpa/dengan token salah ditolak", { fn: "handler", code: "API_AUTH_FAILED", path: String(req.url).split("?")[0], gagalMenit: bad.length }); return fail(res, 401, "unauthorized"); }
 
       const now = Date.now();
+      const url = new URL(req.url, "http://localhost");
+      if (req.method === "GET" && url.pathname === "/dashboard/data") { // polling dashboard: kuota sendiri agar tidak menghabiskan kuota /chat
+        while (dashHits.length && now - dashHits[0] > 60000) dashHits.shift();
+        if (dashHits.length >= 120) return fail(res, 429, "rate_limited");
+        dashHits.push(now);
+        return send(res, 200, { ok: true, status: "ok", ...(await brain.dashboardLive()) });
+      }
       while (hits.length && now - hits[0] > 60000) hits.shift();
       if (hits.length >= cfg.ratePerMin) return fail(res, 429, "rate_limited");
       hits.push(now);
 
-      const url = new URL(req.url, "http://localhost");
       if (req.method === "GET" && url.pathname === "/health") { const h = await brain.health(); return send(res, 200, { ...h, status: h.ok ? "ok" : "degraded" }); }
       if (req.method === "GET" && url.pathname === "/models") return send(res, 200, { ok: true, status: "ok", ...(await brain.models()) });
       if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, { ok: true, status: "ok", ...brain.stats() });

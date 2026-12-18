@@ -155,5 +155,9 @@
       "ratePerMin": 30,
       "maxBodyBytes": 16384
     }
+  },
+  "update": {
+    "source": "",
+    "backupKeep": 5
   }
 }

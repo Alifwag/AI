@@ -18,7 +18,11 @@ export const DEFAULTS = {
   maxInputChars: 4000, // batas pesan chat pengguna (bukan prompt internal stateless)
   historyMessages: 8,
   historyChars: 3000,
-  downSec: 45, // jeda sebelum model/Ollama yang gagal dicoba lagi
+  downSec: 45, // jeda awal sebelum model/Ollama yang gagal dicoba lagi (backoff eksponensial, maks 10 menit)
+  queueWaitSec: 120, // permintaan yang menunggu di antrean lebih lama dari ini dibuang (tidak lagi relevan)
+  idleUnloadSec: 600, // bongkar model dari RAM bila tak ada inferensi selama ini (0 = nonaktif)
+  coalesce: true, // permintaan identik yang sedang berjalan tidak diinferensi dua kali
+  ram: { monitor: true, reserveMB: 400, warnAvailMB: 800, critAvailMB: 400, intervalSec: 5 },
   memory: { file: "ai-memory.json", maxChats: 300, maxMessages: 24, maxMessageChars: 1200, maxBytes: 2097152, ttlDays: 30 },
   correct: { enabled: true, useModel: false },
   api: { enabled: true, host: "127.0.0.1", port: 8788, token: "", ratePerMin: 30, maxBodyBytes: 16384 },
@@ -37,6 +41,7 @@ export function resolveConfig(user = {}) {
     models: { ...DEFAULTS.models, ...(u.models || {}) },
     memory: { ...DEFAULTS.memory, ...(u.memory || {}) },
     correct: { ...DEFAULTS.correct, ...(u.correct || {}) },
+    ram: { ...DEFAULTS.ram, monitor: process.env.NOVA_RAM_MONITOR === "off" ? false : DEFAULTS.ram.monitor, ...(u.ram || {}) }, // env NOVA_RAM_MONITOR=off mematikan monitor bila tidak ditulis di config (CI/uji)
     api: { ...DEFAULTS.api, ...(u.api || {}) },
   };
   c.numCtx = num(c.numCtx, 4096, 1024, 8192);
@@ -51,6 +56,12 @@ export function resolveConfig(user = {}) {
   c.historyMessages = num(c.historyMessages, 8, 0, 40);
   c.historyChars = num(c.historyChars, 3000, 0, 12000);
   c.downSec = num(c.downSec, 45, 5, 600);
+  c.queueWaitSec = num(c.queueWaitSec, 120, 5, 900);
+  c.idleUnloadSec = num(c.idleUnloadSec, 600, 0, 86400);
+  c.ram.reserveMB = num(c.ram.reserveMB, 400, 0, 4000);
+  c.ram.warnAvailMB = num(c.ram.warnAvailMB, 800, 100, 8000);
+  c.ram.critAvailMB = num(c.ram.critAvailMB, 400, 50, 8000);
+  c.ram.intervalSec = num(c.ram.intervalSec, 5, 1, 600);
   // Ollama & API internal hanya boleh lokal.
   c.ollamaLocal = isLoopbackUrl(c.baseUrl);
   if (!c.ollamaLocal) c.enabled = false;

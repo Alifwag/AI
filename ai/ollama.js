@@ -48,6 +48,14 @@ export class OllamaClient {
     const d = await this.req("GET", "/api/tags", null, 4000);
     return (d.models || []).map((m) => m.name || m.model).filter(Boolean);
   }
+  async tagsDetailed() {
+    const d = await this.req("GET", "/api/tags", null, 4000);
+    return (d.models || []).map((m) => ({ name: m.name || m.model, sizeMB: m.size ? Math.round(m.size / 1048576) : 0 })).filter((m) => m.name);
+  }
+  async psDetailed() {
+    const d = await this.req("GET", "/api/ps", null, 4000);
+    return (d.models || []).map((m) => ({ name: m.name || m.model, sizeMB: m.size ? Math.round(m.size / 1048576) : 0, expiresAt: m.expires_at })).filter((m) => m.name);
+  }
   async ps() {
     const d = await this.req("GET", "/api/ps", null, 4000);
     return (d.models || []).map((m) => m.name || m.model).filter(Boolean);

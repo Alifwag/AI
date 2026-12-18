@@ -1,0 +1,244 @@
+{
+  "catatan": "Data nyata dari brain.dashboard() dengan Ollama simulasi (fake-ollama.js); dipakai untuk merender pratinjau.",
+  "data": {
+    "time": 1797594460341,
+    "version": "2.0.0",
+    "uptimeSec": 1,
+    "whatsapp": {
+      "state": "open",
+      "reconnects": 0
+    },
+    "ollama": {
+      "up": true,
+      "endpoint": "127.0.0.1:11434",
+      "loaded": []
+    },
+    "active": "qwen3.5:0.8b",
+    "models": [
+      {
+        "role": "light",
+        "name": "qwen3.5:0.8b",
+        "installed": true,
+        "sizeMB": 954,
+        "cooling": false,
+        "active": true,
+        "loaded": false
+      },
+      {
+        "role": "main",
+        "name": "qwen3.5:4b",
+        "installed": true,
+        "sizeMB": 3242,
+        "cooling": false,
+        "active": false,
+        "loaded": false
+      },
+      {
+        "role": "coder",
+        "name": "qwen2.5-coder:3b",
+        "installed": true,
+        "sizeMB": 1812,
+        "cooling": false,
+        "active": false,
+        "loaded": false
+      }
+    ],
+    "lastUse": {
+      "model": "qwen3.5:0.8b",
+      "role": "light",
+      "intent": "simple",
+      "reason": "pesan sederhana",
+      "questions": 0,
+      "ms": 39,
+      "ok": true,
+      "at": 1797594460039
+    },
+    "queue": {
+      "waiting": 0,
+      "running": false,
+      "max": 6,
+      "items": []
+    },
+    "inference": {
+      "state": "idle",
+      "model": null,
+      "role": null,
+      "runningMs": 0
+    },
+    "system": {
+      "t": 1797594459643,
+      "ramTotalMB": 3992,
+      "ramAvailMB": 3654,
+      "ramUsedPct": 8,
+      "swapUsedMB": 0,
+      "cpuPct": 0,
+      "load1": 0.35,
+      "cores": 1,
+      "rssMB": 122,
+      "level": "ok",
+      "series": {
+        "ram": [
+          8
+        ],
+        "cpu": [
+          0
+        ]
+      }
+    },
+    "perf": {
+      "n": 8,
+      "avgMs": 45,
+      "p95Ms": 73,
+      "lastMs": 39
+    },
+    "counters": {
+      "requests": 8,
+      "ok": 8,
+      "failed": 0,
+      "fallthrough": 0,
+      "busy": 0,
+      "deduped": 0,
+      "cancelled": 0,
+      "truncated": 0,
+      "switches": 6,
+      "switchesAvoided": 0,
+      "downgrades": 0,
+      "idleUnloads": 0
+    },
+    "byModel": {
+      "qwen3.5:0.8b": 3,
+      "qwen3.5:4b": 2,
+      "qwen2.5-coder:3b": 3
+    },
+    "switches": [
+      {
+        "t": 1797594460007,
+        "from": "qwen2.5-coder:3b",
+        "to": "qwen3.5:0.8b",
+        "reason": "simple: pesan sederhana",
+        "unloadMs": 4
+      },
+      {
+        "t": 1797594459969,
+        "from": "qwen3.5:4b",
+        "to": "qwen2.5-coder:3b",
+        "reason": "debug: sinyal kode",
+        "unloadMs": 6
+      },
+      {
+        "t": 1797594459932,
+        "from": "qwen3.5:0.8b",
+        "to": "qwen3.5:4b",
+        "reason": "complex: analisis/penalaran",
+        "unloadMs": 4
+      },
+      {
+        "t": 1797594459895,
+        "from": "qwen2.5-coder:3b",
+        "to": "qwen3.5:0.8b",
+        "reason": "simple: pesan sederhana",
+        "unloadMs": 4
+      },
+      {
+        "t": 1797594459824,
+        "from": "qwen3.5:4b",
+        "to": "qwen2.5-coder:3b",
+        "reason": "coding: sinyal kode",
+        "unloadMs": 13
+      },
+      {
+        "t": 1797594459773,
+        "from": "qwen3.5:0.8b",
+        "to": "qwen3.5:4b",
+        "reason": "general: percakapan umum",
+        "unloadMs": 15
+      }
+    ],
+    "recent": [
+      {
+        "model": "qwen3.5:0.8b",
+        "role": "light",
+        "intent": "simple",
+        "reason": "pesan sederhana",
+        "questions": 0,
+        "ms": 39,
+        "ok": true,
+        "at": 1797594460039
+      },
+      {
+        "model": "qwen2.5-coder:3b",
+        "role": "coder",
+        "intent": "debug",
+        "reason": "sinyal kode",
+        "questions": 1,
+        "ms": 38,
+        "ok": true,
+        "at": 1797594459999
+      },
+      {
+        "model": "qwen3.5:4b",
+        "role": "main",
+        "intent": "complex",
+        "reason": "analisis/penalaran",
+        "questions": 0,
+        "ms": 35,
+        "ok": true,
+        "at": 1797594459960
+      },
+      {
+        "model": "qwen3.5:0.8b",
+        "role": "light",
+        "intent": "simple",
+        "reason": "pesan sederhana",
+        "questions": 0,
+        "ms": 36,
+        "ok": true,
+        "at": 1797594459924
+      },
+      {
+        "model": "qwen2.5-coder:3b",
+        "role": "coder",
+        "intent": "code-review",
+        "reason": "sinyal kode",
+        "questions": 0,
+        "ms": 29,
+        "ok": true,
+        "at": 1797594459888
+      },
+      {
+        "model": "qwen2.5-coder:3b",
+        "role": "coder",
+        "intent": "coding",
+        "reason": "sinyal kode",
+        "questions": 0,
+        "ms": 45,
+        "ok": true,
+        "at": 1797594459854
+      },
+      {
+        "model": "qwen3.5:4b",
+        "role": "main",
+        "intent": "general",
+        "reason": "percakapan umum",
+        "questions": 0,
+        "ms": 67,
+        "ok": true,
+        "at": 1797594459808
+      },
+      {
+        "model": "qwen3.5:0.8b",
+        "role": "light",
+        "intent": "simple",
+        "reason": "pesan sederhana",
+        "questions": 0,
+        "ms": 73,
+        "ok": true,
+        "at": 1797594459735
+      }
+    ],
+    "memory": {
+      "chats": 5,
+      "messages": 16
+    }
+  }
+}

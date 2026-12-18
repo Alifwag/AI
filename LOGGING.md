@@ -50,6 +50,12 @@ LOG_LEVEL=debug node index.js                    # jalan manual dengan debug
 | `HANDLER_CRASH`, `UNHANDLED_REJECTION`, `UNCAUGHT_EXCEPTION` | fatal | Error lolos dari semua try/catch |
 | `API_PORT_IN_USE`, `API_AUTH_FAILED` | config/keamanan | Ubah `ai.api.port` / token salah ditolak |
 | `MEMORY_*`, `SUMCACHE_SAVE_FAILED`, `USER_DATA_DELETE_FAILED` | penyimpanan | Cek disk/izin `data/` |
+| `DUPLICATE_MESSAGE`, `USER_QUEUED`, `COOLDOWN_QUEUED`, `GREETING_AFTER_WELCOME` | info | pesan duplikat diabaikan / diantrekan (tidak hilang) / sapaan setelah sambutan dilewati |
+| `DUPLICATE_INFERENCE_PREVENTED` | info | permintaan identik yang sedang berjalan tidak diinferensi dua kali |
+| `REQUEST_CANCELLED`, `QUEUE_TIMEOUT` | info/warn | permintaan dibatalkan (`.reset`) / menunggu terlalu lama di antrean |
+| `MODEL_LOAD_FAILED`, `MODEL_BACKOFF`, `MODEL_UNLOAD_FAILED`, `MODEL_UNLOAD_UNVERIFIED` | model | gagal memuat (RAM) / model ditunda / unload gagal atau tak terverifikasi → `OLLAMA_MAX_LOADED_MODELS=1` |
+| `LOW_MEMORY_DOWNGRADE`, `RAM_LOW`, `RAM_CRITICAL`, `MODEL_IDLE_UNLOAD`, `PS_FAILED` | RAM | RAM tak cukup → model lebih kecil; peringatan RAM; model dibongkar saat idle; `/api/ps` gagal dibaca |
+| `UPDATE_NOT_CONFIGURED`, `UPDATE_INVALID_PACKAGE`, `UPDATE_CHECKSUM_MISMATCH`, `UNSAFE_PACKAGE`, `UPDATE_ROLLED_BACK`, `UPDATE_LOCKED` | update | lihat [tutorial 16](docs/tutorial/16-update-project.md) |
 
 ## Kebijakan catch
 Tidak ada lagi `catch {}` / `.catch(() => {})` kosong: yang penting (kehilangan data, notifikasi owner, penghapusan data pengguna) dicatat WARN/ERROR; yang kosmetik (reaksi, presence, baca-pesan) dicatat DEBUG lewat `logger.swallow(tag)`.

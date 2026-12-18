@@ -1,6 +1,6 @@
 {
   "name": "ai-wa-ptero",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "main": "index.js",
@@ -28,8 +28,12 @@
   "scripts": {
     "start": "node index.js",
     "supervisor": "bash run.sh",
-    "test": "LOG_LEVEL=silent node --expose-gc --test --test-timeout=90000 ai/test/units.test.js ai/test/brain.test.js ai/test/audit.test.js ai/test/logger.test.js ai/test/behavior.test.js",
+    "test": "NOVA_RAM_MONITOR=off LOG_LEVEL=silent node --expose-gc --test --test-concurrency=1 --test-timeout=90000 ai/test/units.test.js ai/test/brain.test.js ai/test/audit.test.js ai/test/logger.test.js ai/test/behavior.test.js ai/test/engine.test.js ai/test/guard.test.js ai/test/updater.test.js ai/test/docs.test.js",
     "audit:flow": "bash tools/audit/run.sh flow",
-    "audit:cmds": "bash tools/audit/run.sh cmds"
-  }
+    "audit:cmds": "bash tools/audit/run.sh cmds",
+    "docs:assets": "node tools/docs/build-assets.mjs",
+    "update:check": "node tools/update.mjs check",
+    "docs:commands": "bash tools/audit/run.sh dump /tmp/nova-cmds.json && node tools/docs/gen-commands.mjs /tmp/nova-cmds.json"
+  },
+  "description": "Nova AI \u2014 bot WhatsApp (Baileys) dengan Smart Model Router untuk Ollama (qwen3.5:0.8b, qwen3.5:4b, qwen2.5-coder:3b)"
 }

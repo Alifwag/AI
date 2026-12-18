@@ -28,3 +28,6 @@ batas: 300 chat, 24 pesan/chat, 1200 karakter/pesan, 2 MB, 30 hari. Hapus: `.res
 
 ## Test
 `npm test` (memakai server Ollama palsu di `ai/test/fake-ollama.js`; BUKAN pengujian dengan model asli).
+
+
+> Dokumentasi lengkap mesin AI: [../docs/AI-ENGINE.md](../docs/AI-ENGINE.md). Konfigurasi: [../docs/CONFIGURATION.md](../docs/CONFIGURATION.md).
