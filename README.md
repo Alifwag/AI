@@ -368,7 +368,7 @@ Tidak ada yang wajib selain Node.js 20+: node-llama-cpp (model lokal), transform
 Pilihan AI bahasa per platform:
   - VPS/Docker/Pterodactyl (Debian/Ubuntu, glibc): model lokal bawaan (node-llama-cpp) -> "model": "auto" / "3b" / "1.5b".
   - Termux/Android atau Alpine: model lokal umumnya TIDAK tersedia. Gunakan server AI lokal (Ollama / llama.cpp server) lewat
-    "localServerUrl": "http://127.0.0.1:11434/v1" (+ "localServerModel": "qwen2.5:1.5b"), atau AI cloud gratis (useCloud true + key), atau jalan tanpa AI bahasa.
+    "localServerUrl": "http://127.0.0.1:11434/v1" (+ "localServerModel": "qwen3.5:0.8b"), atau AI cloud gratis (useCloud true + key), atau jalan tanpa AI bahasa.
 Skrip & berkas (jalankan dengan bash):
   install-vps.sh       pasang Node, ffmpeg, python, git (apt/dnf) lalu npm install
   install-termux.sh    pasang paket Termux, npm install, aktifkan wake-lock, buat skrip Termux:Boot
